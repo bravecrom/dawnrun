@@ -57,4 +57,7 @@ export const sfx = {
   clear: () => tone('clear', 523, 0.5, 'triangle', 0.06, 520),
   ui: () => tone('ui', 900, 0.04, 'triangle', 0.025),
   gacha: () => tone('gacha', 300, 0.6, 'triangle', 0.05, 900),
+  riser: () => tone('riser', 180, 1.0, 'sawtooth', 0.022, 540), // 소환 빛기둥 충전
+  chime: (f = 880) => tone('chime' + f, f, 0.55, 'triangle', 0.05), // 등급 공개 — f 를 바꿔 화음
+  anvil: (f = 1000) => tone('anvil' + f, f, 0.16, 'square', 0.035, -f * 0.6), // 강화 망치
 };

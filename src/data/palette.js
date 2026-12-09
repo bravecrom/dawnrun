@@ -12,6 +12,13 @@ export const T = {
   tenne: '#B8642B', // 황갈(보조)
 };
 
+// 초상화(도트) 전용 — 피부·머리 색. 틴크처 규칙의 대상이 아니다(문장이 아니라 사람).
+export const SKIN = { fair: '#F6D7C3', light: '#EBC29F', tan: '#CF9468', brown: '#A0694A', deep: '#6B432E', ash: '#D8CFC8' };
+export const HAIR = {
+  platinum: '#EDE6CF', gold: '#E8C25A', honey: '#D9A35A', flame: '#D2482B', copper: '#B2562E', auburn: '#8E3B26',
+  chestnut: '#6E432A', brown: '#5E3E2A', black: '#2A2526', ink: '#262B3D', plum: '#5B3570', moss: '#3E6B47', grey: '#9AA0A6', white: '#F2EEE6',
+};
+
 export const TIER_ORDER = ['S', 'A', 'B', 'C'];
 export const TIER_COLOR = { S: T.or, A: T.purpure, B: T.azure, C: T.steel };
 

@@ -23,7 +23,7 @@ function makeStage(c, n) {
     id: `${c.id}-${n}`, ch: c.id, n, name: c.stages[n - 1], boss: n === 4,
     len: 1500 + k * 90, // m
     speed: 400 + k * 12, // px/s
-    drain: 2.4 + k * 0.1, // HP/s (흑안개의 냉기)
+    drain: 3.3 + k * 0.2 - k * k * 0.0045, // HP/s (흑안개의 냉기) — v0.2 1단 점프 기준 재측정 (economy.md 3차)
     level: Math.min(1, k * 0.055), // 패턴 난이도 상한 0~1
     dmgScale: 1 + (c.id - 1) * 0.05,
     potionEvery: 400 + k * 12, // m — 속도와 같이 늘려 '약 10초마다 1개'(회복 ≈3 HP/s). 후반엔 냉기가 회복을 앞선다

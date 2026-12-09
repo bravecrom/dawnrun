@@ -2,14 +2,13 @@ import { S, commit } from '../../state.js';
 import { KNIGHTS } from '../../data/knights.js';
 import { PETS } from '../../data/pets.js';
 import { TIER_ORDER, TIER_COLOR } from '../../data/palette.js';
-import { ENH_MAX } from '../../data/balance.js';
 import { unlockChapterOf } from '../../data/stages.js';
 import { card, esc, modal, tierBadge, lvPips, costLine, toast } from '../dom.js';
 import { describe } from '../../game/skills.js';
-import { portrait } from '../../game/art.js';
+import { portrait } from '../../game/pixel.js';
+import { forgeReveal } from '../reveal.js';
 import { defOf, ownedOf, enhanceCost, canAfford, enhance, knightHp, power, cdMul } from '../../systems/progression.js';
 import { go, refresh } from '../router.js';
-import { sfx } from '../../core/audio.js';
 
 // 획득 경로 — 실제 소환 풀(gacha.js: 모든 등급)·시장(MARKET_PRICE: B·C)과 일치
 function sourceText(def) {
@@ -58,10 +57,11 @@ export function openDetail(kind, id) {
     enhance() {
       const r = enhance(S, kind, id);
       if (!r.ok) return toast(r.why);
-      commit(); sfx.item();
-      toast(r.lv === ENH_MAX ? '각성 II! 최대 강화 달성' : r.lv === 5 ? '각성 I!' : `+${r.lv} 강화 성공`);
-      m.el.querySelector('.modal-card').innerHTML = detailHtml(kind, id);
-      refresh();
+      commit();
+      forgeReveal(defOf(kind, id), kind, r, () => {
+        if (m.el.isConnected) m.el.querySelector('.modal-card').innerHTML = detailHtml(kind, id);
+        refresh();
+      });
     },
   }, 'modal-detail');
 }

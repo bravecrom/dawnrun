@@ -1,7 +1,7 @@
 import { SCENES, NPCS } from '../../data/story.js';
 import { KNIGHTS } from '../../data/knights.js';
 import { T } from '../../data/palette.js';
-import { portrait } from '../../game/art.js';
+import { portrait } from '../../game/pixel.js';
 import { esc } from '../dom.js';
 import { go, currentScreen } from '../router.js';
 

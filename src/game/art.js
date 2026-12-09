@@ -72,6 +72,14 @@ export function drawCharge(g, type, color, cx, cy, r) {
     case 'lantern':
       g.fillRect(cx - r * 0.5, cy - r * 0.45, r, r * 1.2); tri(g, cx - r * 0.6, cy - r * 0.45, cx + r * 0.6, cy - r * 0.45, cx, cy - r);
       g.fillStyle = T.sable; g.fillRect(cx - r * 0.25, cy - r * 0.2, r * 0.5, r * 0.6); break;
+    case 'wing': // 날개(vol) — 깃 세 장
+      for (let i = 0; i < 3; i++) ell(g, cx - r * 0.15 + i * r * 0.18, cy - r * 0.5 + i * r * 0.48, r * (0.95 - i * 0.22), r * 0.24, -0.35);
+      break;
+    case 'knot': // 매듭 — 밧줄 고리 둘과 늘어진 끝
+      g.lineWidth = r * 0.3;
+      g.beginPath(); g.arc(cx - r * 0.36, cy - r * 0.25, r * 0.4, 0, TAU); g.stroke();
+      g.beginPath(); g.arc(cx + r * 0.36, cy - r * 0.25, r * 0.4, 0, TAU); g.stroke();
+      line(g, cx, cy, cx - r * 0.25, cy + r); break;
     default: circ(g, cx, cy, r * 0.6);
   }
 }
@@ -214,7 +222,7 @@ export function petSprite(d, fr, lv = 0) {
 }
 
 // ── 장애물 · 픽업 ─────────────────────────────
-export const OB_SIZE = { stake: [34, 46], fence: [40, 150] };
+export const OB_SIZE = { stake: [34, 46], fence: [40, 104] }; // fence 는 1단 점프(최고 160px)로 넘는 높이
 
 export function obstacleSprite(kind, biomeId) {
   const b = BIOMES[biomeId];
@@ -233,8 +241,8 @@ export function obstacleSprite(kind, biomeId) {
         g.fillStyle = b.wood; g.fillRect(x, 14, 12, h - 14); tri(g, x, 14, x + 6, 0, x + 12, 14);
         g.fillStyle = SHADE; g.fillRect(x, 14, 3, h - 14);
       }
-      g.fillStyle = DARK; g.fillRect(0, 50, w, 6); g.fillRect(0, h - 50, w, 6);
-      g.fillStyle = T.gules; g.fillRect(0, 30, w, 3);
+      g.fillStyle = DARK; g.fillRect(0, 34, w, 6); g.fillRect(0, h - 30, w, 6);
+      g.fillStyle = T.gules; g.fillRect(0, 22, w, 3);
     }
   });
 }
@@ -458,15 +466,4 @@ export function fogSprite() {
   });
 }
 
-// ── DOM 용 초상화 (dataURL 캐시) ─────────────────
-const portraits = new Map();
-export function portrait(d, kind = 'knight', lv = 0) {
-  const key = `${kind}:${d.id}:${lv >= 10 ? 1 : 0}`;
-  let u = portraits.get(key);
-  if (u) return u;
-  const o = kind === 'pet' ? canvas(64, 64, 3) : canvas(KNIGHT_W, KNIGHT_H, 3);
-  if (kind === 'pet') paintPet(o.g, d, 1, lv); else paintKnight(o.g, d, 'r1', lv);
-  u = o.c.toDataURL();
-  portraits.set(key, u);
-  return u;
-}
+// DOM 용 도트 초상화는 pixel.js › portrait()

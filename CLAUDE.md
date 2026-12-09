@@ -17,3 +17,4 @@
 ## 실행 · 검증
 - `python3 -m http.server 8137` → http://localhost:8137 (`?debug` 를 붙이면 `window.__run` 노출)
 - 밸런스 변경 시 헤드리스 봇 시뮬레이션(`node tools/sim.mjs story 0`)으로 클리어율·금화를 측정해 `docs/02_systems/economy.md` 갱신.
+- 지형 패턴·물리 변경 시 `node tools/verify.mjs` 위반 0건 (1단 점프로 사람이 통과 가능한지 검사).

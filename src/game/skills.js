@@ -2,7 +2,7 @@
 // passive(m, p, w): 질주 시작 시 수치 보정(mods)에 적용
 // fire(run, p, w) : p.cd 초마다 발동
 // w = 강화 레벨에 따른 위력 배수 (src/systems/progression.js)
-import { ENH_PER_LV, AWAKEN } from '../data/balance.js';
+import { ENH_PER_LV, AWAKEN, RUN } from '../data/balance.js';
 
 const pct = (v) => `${Math.round(v * 100)}%`;
 // +5 각성(위력 배수)부터 방패 계열 특성이 한 단계 강해진다 — 위력이 무의미했던 특성의 성장감
@@ -18,7 +18,9 @@ export const EFFECTS = {
   block: { text: (p) => `${p.cd}초마다 방패 1개 (+5 각성부터 2개, 최대 3)`, fire: (r, p, w) => r.addBlock(blockN(w)) },
   magnetPulse: { text: (p) => `${p.cd}초마다 ${p.dur}초간 자석`, fire: (r, p, w) => r.magnet(p.dur * w) },
   coinLine: { text: (p) => `${p.cd}초마다 하늘에 금화 길을 놓음`, fire: (r, p, w) => r.coinLine(w) },
-  wind: { text: (p) => `3단 점프 · ${p.cd}초마다 ${p.dur}초간 바람 자석`, passive: (m) => { m.maxJumps = 3; }, fire: (r, p, w) => r.magnet(p.dur * w) },
+  wind: { text: (p) => `2단 점프 · ${p.cd}초마다 ${p.dur}초간 바람 자석`, passive: (m) => { m.maxJumps = Math.max(m.maxJumps, 2); }, fire: (r, p, w) => r.magnet(p.dur * w) },
+  doubleJump: { text: () => '2단 점프 (공중에서 한 번 더 점프)', passive: (m) => { m.maxJumps = Math.max(m.maxJumps, 2); } },
+  pitGuard: { text: () => `구덩이에 빠져도 즉사하지 않음 — 체력 ${RUN.pitPenalty}만 잃고 구출`, passive: (m) => { m.pitGuard = true; } },
   revive: { text: (p) => `쓰러지면 1회 체력 ${pct(p.pct)}로 부활`, passive: (m, p, w) => { m.revive = Math.min(0.9, p.pct * w); } },
   runeBonus: { text: (p) => `룬 점수 +${pct(p.v)}`, passive: (m, p, w) => { m.runeMul += p.v * w; } },
   potionBoost: { text: (p) => `물약 회복량 +${pct(p.v)}`, passive: (m, p, w) => { m.potionMul += p.v * w; } },
@@ -40,7 +42,7 @@ export function baseMods() {
   return {
     hpMul: 1, coinMul: 1, scoreMul: 1, runeMul: 1, itemDurMul: 1, dmgMul: 1,
     magnetMul: 1, drainMul: 1, potionMul: 1, matMul: 1,
-    startBlock: 0, startHp: 0, maxJumps: 2, revive: 0,
+    startBlock: 0, startHp: 0, maxJumps: 1, revive: 0, pitGuard: false, // 기본은 1단 점프 · 낙사 즉사
   };
 }
 

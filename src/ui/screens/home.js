@@ -3,7 +3,7 @@ import { STAGES } from '../../data/stages.js';
 import { KNIGHT } from '../../data/knights.js';
 import { PET } from '../../data/pets.js';
 import { currencyBar, fmt, modal, toast } from '../dom.js';
-import { portrait } from '../../game/art.js';
+import { portrait } from '../../game/pixel.js';
 import { setSound } from '../../core/audio.js';
 import { wipe } from '../../core/storage.js';
 import { go, refresh } from '../router.js';

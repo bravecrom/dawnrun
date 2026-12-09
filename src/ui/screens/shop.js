@@ -5,13 +5,14 @@ import { PETS } from '../../data/pets.js';
 import { BOOSTERS, BOOSTER, MATERIALS } from '../../data/items.js';
 import { unlockChapterOf } from '../../data/stages.js';
 import { TIER_COLOR } from '../../data/palette.js';
-import { esc, fmt, modal, toast, card } from '../dom.js';
+import { esc, fmt, toast, card } from '../dom.js';
 import { describe } from '../../game/skills.js';
 import { summon, summonCost } from '../../systems/gacha.js';
 import { grant } from '../../systems/progression.js';
 import { go, refresh } from '../router.js';
 import { sfx } from '../../core/audio.js';
 import { openDetail } from './roster.js';
+import { summonReveal } from '../reveal.js';
 
 const TABS = [['summon', '소환'], ['supply', '보급품'], ['market', '시장']];
 const rates = Object.entries(GACHA.rates).map(([t, r]) => `<span style="--tc:${TIER_COLOR[t]}">${t} ${(r * 100).toFixed(0)}%</span>`).join('');
@@ -77,12 +78,8 @@ export default {
       const res = summon(S, d.kind, +d.n);
       if (!res) return toast('금화가 부족합니다. 달려서 모아 오세요!');
       commit(); sfx.gacha();
-      modal(`<p class="m-k">SUMMON RESULT</p><h2>${d.kind === 'knight' ? '기사' : '펫'} 소환 결과</h2>
-        <div class="reveal">${res.map((r, i) => `<div class="rv tier-${r.tier}" style="--i:${i};--tc:${TIER_COLOR[r.tier]}">
-          ${card(r.def, d.kind, { owned: true, sub: r.isNew ? 'NEW' : '중복 → ' + Object.entries(r.dup).map(([k, v]) => `${MATERIALS[k].short}${v}`).join(' ') })}
-        </div>`).join('')}</div>
-        <div class="m-foot"><button class="btn btn-or" data-act="close">확인</button></div>`, {}, 'modal-wide');
       refresh();
+      summonReveal(res, d.kind);
     },
     buyB(d) {
       const b = BOOSTER[d.id], n = +d.n, cost = b.price * n;

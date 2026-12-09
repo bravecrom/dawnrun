@@ -12,6 +12,7 @@
      lore: '…' },
    ```
    - `colors`: `palette.js › T` 의 키 / `charge`: `art.js › drawCharge` 의 도형
+   - `look`: 도트 초상화 — `{ skin, hair, fringe, hc, eye, face, mouth, acc }` (선택지는 `knights.js` 머리말, 그리기는 `pixel.js`). 없으면 기본 얼굴
    - `type`: `skills.js › EFFECTS` 의 키
 3. `docs/03_content/knights.md` 표에 한 줄 추가. 끝. (도감·소환·시장·편성에 자동 반영)
 
@@ -33,7 +34,8 @@ fastStart: { text: (p) => `출발 ${p.dur}초 무적`, fire: … , passive: (m, 
 → 스테이지 수치는 공식이 자동 생성.
 
 ## 새 레벨 패턴
-`patterns.js › PATTERNS` 에 `{ id, diff, len, build: (b) => {...} }` 추가. 빌더 API 는 파일 상단 주석 참고.
+`patterns.js › PATTERNS` 에 `{ id, diff, len, plan, build: (b) => {...} }` 추가. 위치·길이는 **초** 단위, 빌더 API 는 파일 상단 주석.
+`plan` 에 정답 경로(`['j', t]` 점프, `['s', t0, t1]` 슬라이드)를 적고 **`node tools/verify.mjs` 위반 0건**을 확인한다 (1단 점프 · 허용 폭 · 시야 · 휴식). 봇 시뮬도 이 plan 을 따른다.
 
 ## 새 보급품
 `items.js › BOOSTERS` 에 추가 → `run.js › setupRunner` 에서 `o.boosters.<id>` 를 읽어 효과 적용.

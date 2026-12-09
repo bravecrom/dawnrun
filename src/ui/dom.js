@@ -2,7 +2,7 @@
 import { S } from '../state.js';
 import { MATERIALS } from '../data/items.js';
 import { TIER_COLOR } from '../data/palette.js';
-import { portrait } from '../game/art.js';
+import { portrait } from '../game/pixel.js';
 
 export const $ = (s, r = document) => r.querySelector(s);
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };

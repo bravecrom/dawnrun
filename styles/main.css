@@ -84,7 +84,7 @@ b { font-weight: 900; }
 .wordmark { font: 900 clamp(56px, 13vw, 148px)/0.86 var(--f-display); letter-spacing: 0.02em; margin: 8px 0 12px; }
 .hero-sub { font: 700 clamp(15px, 2.4vw, 20px) var(--f-title); color: var(--mute); }
 .hero-squad { display: flex; gap: 4px; margin-top: 16px; }
-.hero-squad img { width: 48px; height: 56px; object-fit: contain; background: var(--sable-2); clip-path: var(--shield); }
+.hero-squad img { width: 48px; height: 56px; object-fit: contain; object-position: center bottom; background: var(--sable-2); clip-path: var(--shield); image-rendering: pixelated; }
 .hero-squad img.pet { width: 44px; height: 44px; margin-top: 6px; }
 
 .menu { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
@@ -117,7 +117,7 @@ b { font-weight: 900; }
 .card:hover { border-color: var(--line); }
 .card.sel { border-color: var(--or); }
 .card-shield { width: 86px; height: 100px; background: var(--tc); clip-path: var(--shield); display: grid; place-items: center; }
-.card-shield img { width: 80px; height: 94px; object-fit: contain; margin-top: 6px; }
+.card-shield img { width: 80px; height: 80px; margin-top: 14px; image-rendering: pixelated; } /* 40px 도트 × 2 */
 .card .tier { position: absolute; top: 8px; left: 8px; }
 .card-lv { position: absolute; top: 8px; right: 8px; font: 900 13px var(--f-display); color: var(--or); }
 .card-name { font: 900 16px var(--f-title); margin-top: 8px; }
@@ -243,7 +243,7 @@ b { font-weight: 900; }
 .set-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .detail { display: grid; grid-template-columns: 160px 1fr; gap: 20px; }
 .detail-art { background: var(--tc); clip-path: var(--shield); height: 190px; display: grid; place-items: center; }
-.detail-art img { width: 150px; height: 175px; object-fit: contain; }
+.detail-art img { width: 160px; height: 160px; margin-top: 24px; image-rendering: pixelated; } /* × 4 */
 .lore { color: var(--mute); font-size: 14px; margin-bottom: 12px; }
 .stat { font-size: 14px; margin-bottom: 8px; display: flex; flex-wrap: wrap; gap: 4px 10px; }
 .stat .up { color: var(--or); font-weight: 900; }
@@ -264,8 +264,86 @@ b { font-weight: 900; }
 .maxed, .how { margin-top: 12px; color: var(--or); font-weight: 900; }
 @media (max-width: 520px) { .detail { grid-template-columns: 1fr; } .detail-art { width: 160px; margin: 0 auto; } }
 .reveal { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
-.rv { animation: flip 0.5s var(--ease) both; animation-delay: calc(var(--i) * 80ms); }
-.rv.tier-S .card, .rv.tier-A .card { border-color: var(--tc); box-shadow: 0 0 0 2px var(--tc), 0 0 28px color-mix(in srgb, var(--tc) 55%, transparent); }
+/* ── 소환 연출 (ui/reveal.js) ── */
+.summon { position: relative; --rc: #eee9de; }
+.ritual { position: relative; height: 0; overflow: hidden; transition: height 0.3s var(--ease); }
+.summon.charge:not(.done) .ritual { height: 240px; }
+.summon.charge:not(.done) .reveal { display: none; }
+.seal { position: absolute; left: 50%; bottom: 18px; width: 150px; height: 46px; margin-left: -75px; border-radius: 50%; border: 3px solid var(--rc); box-shadow: 0 0 24px var(--rc), inset 0 0 18px var(--rc); animation: seal 1.2s linear infinite; transition: border-color 0.25s, box-shadow 0.25s; }
+.seal::before, .seal::after { content: ''; position: absolute; inset: 7px 22px; border-radius: 50%; border: 2px dashed var(--rc); }
+.seal::after { inset: -10px -26px; border-style: dotted; opacity: 0.6; }
+.pillar { position: absolute; left: 50%; bottom: 40px; width: 16px; height: 0; margin-left: -8px; background: linear-gradient(to top, var(--rc), transparent); box-shadow: 0 0 30px var(--rc); transition: height 0.9s cubic-bezier(0.5, 0, 0.9, 0.4), width 0.3s, margin 0.3s, background 0.25s, box-shadow 0.25s; }
+.summon.charge .pillar { height: 190px; }
+.summon.lit .pillar { width: 44px; margin-left: -22px; animation: throb 0.28s ease-in-out infinite alternate; }
+.summon.upgrade .ritual { animation: quake 0.32s linear 2; }
+.summon.upgrade .pillar { width: 80px; margin-left: -40px; }
+.flash { position: absolute; inset: 0; background: var(--rc); opacity: 0; pointer-events: none; }
+.summon.flashing .flash { animation: whiteout 0.25s ease-out forwards; }
+.ritual-t { text-align: center; font-weight: 900; color: var(--argent-2, #cfc8ba); margin: 8px 0 12px; min-height: 1.4em; }
+.summon:not(.done) .m-foot .btn-or { display: none; }
+.rv { perspective: 700px; }
+.rv-in { position: relative; transform-style: preserve-3d; transition: transform 0.55s var(--ease); transition-delay: calc(var(--i) * 70ms); }
+.rv.open .rv-in { transform: rotateY(180deg); }
+.rv-back, .rv-front { backface-visibility: hidden; }
+.rv-front { transform: rotateY(180deg); }
+.rv-back { position: absolute; inset: 0; display: grid; place-items: center; background: var(--sable-2); border: 2px solid var(--sable-3); clip-path: none; }
+.rv-back::before { content: ''; width: 46px; height: 54px; background: var(--sable-3); clip-path: var(--shield); }
+.rv-mark { position: absolute; font: 900 30px var(--f-head, serif); color: var(--sable); }
+.rv.sealed .rv-back { cursor: pointer; border-color: var(--tc); box-shadow: 0 0 0 2px var(--tc), 0 0 26px var(--tc); animation: sealed 0.9s ease-in-out infinite alternate; }
+.rv.sealed .rv-back::before { background: var(--tc); }
+.rv.sealed:not(.open):hover .rv-in, .rv.sealed:focus-visible .rv-in { transform: translateY(-4px) rotate(-1deg); }
+.rv.sealed:focus-visible { outline: 3px solid var(--argent); outline-offset: 3px; }
+.rv.open .rv-in { transition-delay: 0s; }
+.summon.done .rv:not(.sealed) .rv-in { transition-delay: calc(var(--i) * 70ms); }
+.rv.tier-S.open .card, .rv.tier-A.open .card { border-color: var(--tc); box-shadow: 0 0 0 2px var(--tc), 0 0 28px color-mix(in srgb, var(--tc) 55%, transparent); }
+.rv.burst::after { content: ''; position: absolute; inset: -30%; pointer-events: none; background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--tc) 70%, transparent) 0 6deg, transparent 6deg 24deg); mask: radial-gradient(circle, #000 20%, transparent 70%); animation: rays 0.9s ease-out forwards; }
+.rv { position: relative; }
+.splash { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; background: color-mix(in srgb, var(--sable) 88%, transparent); overflow: hidden; cursor: pointer; animation: fade 0.2s; }
+.sp-rays { position: absolute; width: 900px; height: 900px; background: repeating-conic-gradient(color-mix(in srgb, #e2a93b 45%, transparent) 0 8deg, transparent 8deg 22deg); mask: radial-gradient(circle, #000 10%, transparent 60%); animation: spin 8s linear infinite; }
+.sp-art { position: relative; width: min(240px, 60vw); height: min(240px, 60vw); image-rendering: pixelated; filter: drop-shadow(0 0 18px #e2a93b); animation: pop 0.5s var(--ease); }
+.sp-txt { position: relative; text-align: center; margin-top: -8px; animation: rise 0.4s 0.15s var(--ease) both; }
+.sp-txt h2 { font-size: 34px; color: #e2a93b; margin: 4px 0; }
+.sp-txt small { opacity: 0.6; }
+.splash:not([hidden]) { display: flex; flex-direction: column; justify-content: center; align-items: center; }
+.splash[hidden], .forge-res[hidden] { display: none; }
+/* ── 강화 연출 ── */
+.forge { position: relative; display: grid; justify-items: center; gap: 8px; padding-top: 4px; --g: 0%; }
+.forge-art { width: 160px; height: 176px; background: var(--tc); clip-path: var(--shield); display: grid; place-items: center; }
+.forge-art img { width: 160px; height: 160px; margin-top: 16px; image-rendering: pixelated; }
+.anvil { position: relative; width: 140px; height: 26px; margin-top: -6px; background: linear-gradient(#5a5e68, #34363d); clip-path: polygon(0 0, 100% 0, 88% 45%, 70% 45%, 76% 100%, 24% 100%, 30% 45%, 12% 45%); }
+.sparks { position: absolute; left: 50%; top: 0; width: 6px; height: 6px; }
+.forge.strike .forge-art { animation: hit 0.22s ease-out; }
+.forge.strike .sparks { animation: none; }
+.forge.strike .sparks::before, .forge.strike .sparks::after { content: ''; position: absolute; width: 6px; height: 6px; background: currentColor; box-shadow: -40px -26px currentColor, 34px -30px currentColor, -22px -48px currentColor, 18px -52px currentColor, 52px -12px currentColor, -54px -8px currentColor; animation: spark 0.4s ease-out forwards; }
+.forge.strike .sparks::after { transform: scale(1.6); animation-duration: 0.55s; }
+.forge[data-spark='argent'] .sparks { color: #eee9de; }
+.forge[data-spark='gold'] .sparks { color: #ffd76a; }
+.forge[data-spark='gold'].strike .forge-art { animation: hit 0.22s ease-out, goldflash 0.6s ease-out; }
+.gauge { width: 200px; height: 8px; background: var(--sable-3); }
+.gauge i { display: block; height: 100%; width: var(--g); background: var(--argent); transition: width 0.2s; }
+.forge.windup .gauge i { animation: throb 0.12s linear infinite alternate; background: #e2a93b; }
+.forge.windup .forge-art { animation: tremble 0.08s linear infinite; }
+.forge-t { font-weight: 900; margin: 0; }
+.forge-res { text-align: center; animation: pop 0.35s var(--ease); }
+.forge-res h2 { margin: 0; font-size: 28px; }
+.forge-res .lv { color: #e2a93b; }
+.forge.great .forge-res h2 { color: #e2a93b; text-shadow: 0 0 16px rgba(226, 169, 59, 0.6); }
+.forge.great .forge-art { box-shadow: none; filter: drop-shadow(0 0 14px #e2a93b); }
+.forge-res .aw { color: #e2a93b; font-weight: 900; margin: 4px 0; }
+.forge-res .refund { margin: 4px 0; }
+.forge.done .gauge, .forge.done .forge-t { display: none; }
+@keyframes seal { to { transform: rotate(360deg); } }
+@keyframes throb { from { opacity: 0.75; } to { opacity: 1; filter: brightness(1.4); } }
+@keyframes quake { 25% { transform: translate(-4px, 2px); } 50% { transform: translate(3px, -3px); } 75% { transform: translate(-2px, -1px); } }
+@keyframes whiteout { 30% { opacity: 1; } to { opacity: 0; } }
+@keyframes sealed { from { box-shadow: 0 0 0 2px var(--tc), 0 0 14px var(--tc); } to { box-shadow: 0 0 0 2px var(--tc), 0 0 34px var(--tc); } }
+@keyframes rays { from { opacity: 1; transform: scale(0.4) rotate(0); } to { opacity: 0; transform: scale(1.3) rotate(40deg); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes pop { from { opacity: 0; transform: scale(0.6); } 70% { transform: scale(1.06); } }
+@keyframes hit { 30% { transform: translateY(5px) scale(0.98, 1.02); } }
+@keyframes spark { from { opacity: 1; transform: translate(0, 0); } to { opacity: 0; transform: translate(0, -14px) scale(0.5); } }
+@keyframes goldflash { 20% { filter: brightness(1.8) drop-shadow(0 0 20px #e2a93b); } }
+@keyframes tremble { 50% { transform: translateX(1px); } }
 
 .toast { position: fixed; left: 50%; bottom: calc(32px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 60; background: var(--argent); color: var(--sable); padding: 12px 20px; font-weight: 900; animation: rise 0.2s var(--ease); max-width: calc(100vw - 32px); }
 .toast.out { opacity: 0; transition: opacity 0.4s; }
@@ -295,8 +373,8 @@ b { font-weight: 900; }
 .scene { position: relative; min-height: 100vh; display: grid; grid-template-rows: 1fr auto; cursor: pointer; background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--sc) 55%, var(--sable)) 0, var(--sable) 70%); }
 .scene.narr { background: var(--sable); }
 .scene-skip { position: absolute; top: max(16px, env(safe-area-inset-top)); right: 16px; padding: 12px 16px; color: var(--mute); font-weight: 700; z-index: 2; }
-.scene-art { align-self: end; justify-self: center; width: min(46vh, 340px); animation: rise 0.35s var(--ease); }
-.scene-art img { width: 100%; filter: drop-shadow(0 12px 0 rgba(0, 0, 0, 0.3)); }
+.scene-art { align-self: end; justify-self: center; width: min(40vh, 320px); animation: rise 0.35s var(--ease); }
+.scene-art img { width: 100%; image-rendering: pixelated; filter: drop-shadow(0 12px 0 rgba(0, 0, 0, 0.3)); }
 .scene-mark { align-self: center; justify-self: center; font: 900 64px var(--f-display); color: var(--or); }
 .scene-box { max-width: 880px; width: 100%; margin: 0 auto; padding: 28px var(--gutter) max(32px, env(safe-area-inset-bottom)); border-top: 4px solid var(--or); background: var(--sable); }
 .scene-who { font: 900 15px var(--f-title); color: var(--or); margin-bottom: 8px; }

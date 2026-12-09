@@ -57,7 +57,7 @@ export class Run {
     this.dist = 0; this.time = 0;
     this.speed = this.stage ? this.stage.speed : ENDLESS.speed0;
     this.drain = this.stage ? this.stage.drain : ENDLESS.drain0;
-    this.score = 0; this.coins = 0; this.runeGot = 0; this.runeTotal = 0; this.runeMissed = 0; this.hits = 0;
+    this.score = 0; this.coins = 0; this.runeGot = 0; this.runeTotal = 0; this.runeMissed = 0; this.hits = 0; this.falls = 0;
     this.mats = { iron: 0, crest: 0, sun: 0 };
 
     this.state = 'run'; this.endT = 0; this.cleared = false; this.reported = false;
@@ -65,6 +65,7 @@ export class Run {
     this.fxT = new Float32Array(6);
     this.shake = 0; this.flash = 0; this.bannerT = 0; this.bannerStr = ''; this.bannerC = T.gules;
     this.inv = 0; this.shieldT = 0; this.chargeT = 0; this.giantT = 0; this.magnetT = 0; this.goldT = 0; this.burnT = 0;
+    this.graceT = 0; this.bridge = false; // 질주·거대화 직후 무적 / 구덩이 위 달리기
     this.giantS = 1; this.jumpBuf = 0; this.coyoteT = 0;
     this.p = { y: GY, vy: 0, jumps: 0, ground: true, slide: false, slideHeld: false, fastFall: false, rescue: false, anim: 0 };
     this.petY = GY - 90;
@@ -77,7 +78,11 @@ export class Run {
     if (o.boosters.startCharge) this.startCharge(BOOSTER.startCharge.v);
     // 보스 스테이지: 별도 시드의 창 투척 타이머 (지형 시드와 분리 → 지형은 그대로)
     this.bossRng = this.stage && this.stage.boss ? createRng(hashStr(this.stage.id + ':boss')) : null;
-    this.boltT = BOSS.every; this.warnT = 0; this.warnY = 0;
+    this.warnT = 0; this.warnY = 0;
+    // 창이 기사와 만날 지점(월드 x) 대기열 — gen() 이 패턴 사이 평지에 예약한다 (고정 크기, 할당 없음)
+    this.boltQ = new Float64Array(8); this.boltHigh = new Uint8Array(8); this.boltH = 0; this.boltN = 0;
+    this.nextBoltX = this.stage ? this.stage.len * PX_PER_M * BOSS.from : Infinity;
+    this.onPattern = null; // 시뮬레이터·검증기 훅: (pat, x, v) — 게임에서는 null
     if (this.stage && this.stage.boss) this.banner(`보스 · ${this.stage.name}`, T.gules);
     else this.banner('출정!', T.azure);
 
@@ -176,17 +181,27 @@ export class Run {
   gen() {
     const x = this.genX;
     if (x >= this.finishX - 700) { this.placeFinish(x); return; }
-    const lvl = this.level();
-    const gap = Math.max(GEN.gapFloor, this.speed * GEN.gapSec, GEN.gap0 + this.rng() * GEN.gapRand * (1 - lvl * GEN.gapLvl));
+    const lvl = this.level(), v = this.speed;
+    // 패턴 길이·간격은 '초' 단위 → 현재 속도를 곱한다 (빨라져도 반응 시간은 같다)
+    let gap = v * (GEN.gap0 + this.rng() * GEN.gapRand * (1 - lvl * GEN.gapLvl));
     const pat = pickPattern(this.rng, lvl, this.lastPat);
     this.lastPat = pat;
+    const bolt = this.bossRng !== null && x >= this.nextBoltX && this.boltN < 8;
+    if (bolt) gap = Math.max(gap, BOSS.gap * v); // 창은 넓힌 평지 한가운데서 만난다
+    const len = pat.len * v;
     // 패턴이 결승선 근처까지 넘어가면 배치하지 않고 바로 결승 구간으로 (결승선 너머 생성 금지)
-    if (x + gap + pat.len >= this.finishX - 240) { this.placeFinish(x); return; }
+    if (x + gap + len >= this.finishX - 240) { this.placeFinish(x); return; }
     this.extendGround(x + gap);
-    this.extras(x + gap * 0.5);
-    this.builder.at(x + gap);
+    if (bolt) {
+      const i = (this.boltH + this.boltN) % 8;
+      this.boltQ[i] = x + gap * 0.5; this.boltHigh[i] = this.bossRng() < 0.5 ? 1 : 0; this.boltN++;
+      this.nextBoltX = x + BOSS.every * v * (0.8 + this.bossRng() * 0.4);
+      this.extras(x + gap * 0.2);
+    } else this.extras(x + gap * 0.5);
+    this.builder.at(x + gap, v);
     pat.build(this.builder);
-    this.genX = x + gap + pat.len;
+    if (this.onPattern) this.onPattern(pat, x + gap, v);
+    this.genX = x + gap + len;
     this.extendGround(this.genX);
   }
 
@@ -264,8 +279,11 @@ export class Run {
     // 타이머
     if (this.inv > 0) this.inv -= dt;
     if (this.shieldT > 0) this.shieldT -= dt;
-    if (this.chargeT > 0) this.chargeT -= dt;
-    if (this.giantT > 0) this.giantT -= dt;
+    if (this.chargeT > 0) { this.chargeT -= dt; if (this.chargeT <= 0) this.graceT = ITEM_DUR.grace; }
+    if (this.giantT > 0) { this.giantT -= dt; if (this.giantT <= 0) this.graceT = ITEM_DUR.grace; }
+    // 무적 시간은 땅 위에서만 줄어든다 → 구덩이 한가운데서 끝나 추락하는 일이 없다
+    if (this.graceT > 0 && this.chargeT <= 0 && this.giantT <= 0 && this.groundAt(this.dist + PX)) this.graceT -= dt;
+    this.bridge = this.chargeT > 0 || this.giantT > 0 || this.graceT > 0;
     if (this.magnetT > 0) this.magnetT -= dt;
     if (this.goldT > 0) this.goldT -= dt;
     if (this.burnT > 0) { this.burnT -= dt; if (Math.random() < 0.5) this.burst(this.dist + PX + 120 + Math.random() * 260, GY - Math.random() * 60, 1, T.gules, 60); }
@@ -305,9 +323,13 @@ export class Run {
       } else if (p.ground) { p.ground = false; if (p.jumps < 1) p.jumps = 1; this.coyoteT = PHYS.coyote; }
       p.slide = p.slideHeld && p.ground;
       if (p.y > H + 80) {
-        p.rescue = true; this.inv = 1.5;
-        this.damage(RUN.pitPenalty, true);
-        this.popText('구출!', T.argent);
+        p.rescue = true; this.inv = 1.5; this.falls++;
+        if (m.pitGuard) { this.damage(RUN.pitPenalty, true); this.popText('구출!', T.argent); }
+        else { // 낙사 = 즉사. 부활·교대가 있으면 그 기사가 이어 달린다(구출 연출)
+          this.hits++; this.hp = 0; this.popText('추락!', T.gules); sfx.hit();
+          if (!this.calm) { this.shake = 0.6; this.flash = 0.25; }
+          this.knockedOut();
+        }
       }
     }
     // 생성
@@ -324,7 +346,6 @@ export class Run {
 
   // 잿빛 창: 예고선 → 화면 오른쪽에서 날아온다. 낮으면 점프, 높으면 슬라이드.
   bossStep(dt) {
-    if (this.dist < this.finishX * BOSS.from || this.dist > this.finishX - this.W) { this.warnT = 0; return; }
     if (this.warnT > 0) {
       this.warnT -= dt;
       if (this.warnT <= 0) {
@@ -333,11 +354,14 @@ export class Run {
       }
       return;
     }
-    this.boltT -= dt;
-    if (this.boltT <= 0) {
-      this.boltT = BOSS.every * (0.8 + this.bossRng() * 0.4);
+    if (this.boltN === 0) return;
+    // 예고 시작 시점: 창이 (예고 warn 초 + 화면 끝에서 날아오는 시간) 뒤에 예약 지점에서 기사와 만나도록
+    const v = this.speed, meet = this.boltQ[this.boltH];
+    const lead = v * ((this.W + 40 - PX) / (v + BOSS.vx) + BOSS.warn);
+    if (meet - (this.dist + PX) <= lead) {
       this.warnT = BOSS.warn;
-      this.warnY = GY - (this.bossRng() < 0.5 ? BOSS.lowY : BOSS.highY);
+      this.warnY = GY - (this.boltHigh[this.boltH] ? BOSS.highY : BOSS.lowY);
+      this.boltH = (this.boltH + 1) % 8; this.boltN--;
     }
   }
 
@@ -349,7 +373,7 @@ export class Run {
 
   surfaceY(wx, prevY, y) {
     let best = null;
-    if (prevY <= GY + 0.5 && y >= GY && this.groundAt(wx)) best = GY;
+    if (prevY <= GY + 0.5 && y >= GY && (this.bridge || this.groundAt(wx))) best = GY;
     const L = this.plats.live;
     for (let i = 0; i < L.length; i++) {
       const pl = L[i];
@@ -382,7 +406,7 @@ export class Run {
         // 판정은 살짝 관대하게(4px)
         if (e.x + 4 < R && e.x + e.w - 4 > L && e.y + 4 < B && e.y + e.h - 2 > Tp) {
           if (smashing) this.smash(e, T.or);
-          else if (this.inv > 0) { /* 피격 직후 무적 */ }
+          else if (this.inv > 0 || this.graceT > 0) { /* 피격 직후 · 질주/거대화 직후 무적 */ }
           else if (this.blocks > 0) { this.blocks--; this.smash(e, T.argent); this.popText('방어!', T.argent); }
           else { this.damage(RUN.dmg * (this.stage ? this.stage.dmgScale : 1 + this.level() * ENDLESS.dmgPerLevel)); e.dead = true; this.burst(e.x + e.w / 2, e.y + e.h / 2, 8, this.biome().wood, 220); }
         }
@@ -480,6 +504,7 @@ export class Run {
       runeRatio: ratio,
       mats: { ...this.mats },
       hits: this.hits,
+      falls: this.falls, // 낙사 횟수 (결과 화면 사인 표시)
       stars: this.cleared ? 1 + (ratio >= 0.6 ? 1 : 0) + (ratio >= 0.85 ? 1 : 0) : 0,
     };
   }
@@ -542,6 +567,8 @@ export class Run {
       if (s.x0 - d > -20) g.fillRect(x0, GY, 6, H - GY);
       if (s.x1 - d < W + 20) g.fillRect(x1 - 6, GY, 6, H - GY);
     }
+    // 질주·거대화·무적 중: 구덩이 위로 빛의 다리
+    if (this.bridge && this.state === 'run') { g.globalAlpha = 0.55; g.fillStyle = T.or; g.fillRect(-20, GY, W + 40, 5); g.globalAlpha = 1; }
     // 발판
     const PL = this.plats.live;
     for (let i = 0; i < PL.length; i++) {
@@ -583,7 +610,7 @@ export class Run {
     }
 
     // 기사
-    const blink = this.inv > 0 && this.state === 'run' && Math.floor(t * 16) % 2 === 0;
+    const blink = (this.inv > 0 || this.graceT > 0) && this.state === 'run' && Math.floor(t * 16) % 2 === 0;
     if (!blink) {
       const pose = p.slide ? 'slide' : !p.ground || p.rescue ? 'jump' : 'r' + (Math.floor(p.anim * 10) % 4);
       const spr = art.knightSprite(this.runner.def, pose, this.runner.lv);
@@ -750,17 +777,22 @@ export class Run {
   }
 }
 
+// 패턴 빌더 — t 는 '기사가 닿는 시각(초)', v(px/s)를 곱해 월드 좌표로. (API 설명: patterns.js)
+const AIR = -2 * PHYS.jumpV / PHYS.gravity; // 1단 점프 체공 시간
+const jumpH = (tau) => -PHYS.jumpV * tau - 0.5 * PHYS.gravity * tau * tau; // 점프 후 tau 초의 높이(px)
 function makeBuilder(run) {
-  let bx = 0;
+  let bx = 0, v = 400;
   return {
-    at(x) { bx = x; },
-    ob(kind, dx) { const [w, h] = art.OB_SIZE[kind]; run.spawn(G_OB, kind, bx + dx, GY - h, w, h); },
-    gate(dx, w) { run.spawn(G_GATE, 'gate', bx + dx, -20, w, GY - PHYS.gateGap + 20); },
-    row(kind, dx, h, n, sp) { for (let i = 0; i < n; i++) run.pick(kind, bx + dx + i * sp, GY - h); },
-    arc(kind, dx, h, n, sp, peak) {
-      for (let i = 0; i < n; i++) { const u = n === 1 ? 0.5 : i / (n - 1); run.pick(kind, bx + dx + i * sp, GY - h - peak * 4 * u * (1 - u)); }
+    at(x, speed) { bx = x; v = speed; },
+    ob(kind, t, px = 0) { const [w, h] = art.OB_SIZE[kind]; run.spawn(G_OB, kind, bx + t * v + px, GY - h, w, h); },
+    // 성문 폭은 20px 단위로 맞춘다 (스프라이트 캐시 키가 끝없이 늘지 않게)
+    gate(t, dur) { run.spawn(G_GATE, 'gate', bx + t * v, -20, Math.max(60, Math.round((dur * v) / 20) * 20), GY - PHYS.gateGap + 20); },
+    row(kind, t, h, n, dt) { for (let i = 0; i < n; i++) run.pick(kind, bx + (t + i * dt) * v, GY - h); },
+    jumpArc(kind, t0, n, h0 = 0) {
+      for (let i = 0; i < n; i++) { const tau = AIR * (0.12 + (0.76 * i) / Math.max(1, n - 1)); run.pick(kind, bx + (t0 + tau) * v, GY - h0 - jumpH(tau) - 30); }
     },
-    plat(dx, h, w) { const p = run.plats.get(); p.x = bx + dx; p.y = GY - h; p.w = w; },
-    pit(dx, w) { run.pit(bx + dx, w); },
+    apex(kind, t0, h0 = 0) { const tau = AIR / 2; run.pick(kind, bx + (t0 + tau) * v, GY - h0 - jumpH(tau) - 30); },
+    plat(t, h, dur) { const p = run.plats.get(); p.x = bx + t * v; p.y = GY - h; p.w = dur * v; },
+    pit(t, dur) { run.pit(bx + t * v, dur * v); },
   };
 }

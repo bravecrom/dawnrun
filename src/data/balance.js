@@ -16,16 +16,18 @@ export const PHYS = {
   jumpBuffer: 0.12,
   coyote: 0.08, // 발판·지면을 벗어난 직후에도 이 시간 동안은 지상 점프
 }
-// 패턴 사이 간격(px): gap0 + 난수·gapRand·(1 − level·gapLvl), 단 max(gapFloor, 속도·gapSec) 이상
-export const GEN = { gap0: 150, gapRand: 170, gapLvl: 0.45, gapFloor: 220, gapSec: 0.42 };;
+// 패턴 사이 평지(초): gap0 + 난수·gapRand·(1 − level·gapLvl). 속도를 곱해 px 로 — 고속에서도 쉴 틈은 같다.
+// gap0 은 tools/verify.mjs 의 '직전 착지 → 다음 동작 ≥ 0.3s' 검사를 통과해야 한다.
+export const GEN = { gap0: 0.45, gapRand: 0.5, gapLvl: 0.5 };
 
 export const TIER_HP = { S: 180, A: 150, B: 130, C: 110 };
 
 // 손맛 — 피격·파괴 순간 세계를 잠깐 멈춘다(초). prefers-reduced-motion 이면 흔들림·번쩍임과 함께 꺼진다.
 export const FEEL = { hitStop: 0.045, smashStop: 0.025, lowHp: 0.25 };
-// 보스 스테이지 기믹: 코스 from 지점부터 every 초마다 잿빛 창(예고 warn 초 → 우측에서 vx 로 날아옴)
+// 보스 스테이지 기믹: 코스 from 지점부터 약 every 초마다 잿빛 창(예고 warn 초 → 우측에서 vx 로 날아옴)
+// 창은 반드시 패턴 사이 평지(gap 초 이상으로 넓힘)의 한가운데서 기사와 만난다 → 지형 장애물과 겹치지 않는다.
 // 낮은 창 = 점프, 높은 창 = 슬라이드로 피한다.
-export const BOSS = { from: 0.35, every: 5.5, warn: 1.0, vx: 340, lowY: 44, highY: 78, w: 70, h: 22 };
+export const BOSS = { from: 0.35, every: 5.5, gap: 1.8, warn: 1.0, vx: 340, lowY: 44, highY: 78, w: 70, h: 22 };
 
 export const RUN = {
   dmg: 20, // 장애물 기본 피해
@@ -34,7 +36,7 @@ export const RUN = {
   pickupR: 30,
   magnetR: 280,
   lodestoneR: 110,
-  pitPenalty: 25,
+  pitPenalty: 25, // 낙사는 즉사 — 단, pitGuard 특성(카스)은 이 피해만 받고 구출
   smashScore: 50,
   runeScore: 10,
   coinScore: 2,
@@ -44,11 +46,13 @@ export const RUN = {
   distCoinPerM: 1 / 6, // 주행 거리 보너스 (6m 당 1골드)
 };
 
-export const ITEM_DUR = { magnet: 6, giant: 4.5, charge: 3 };
+// 질주·거대화가 끝나면 grace 초 동안 무적(깜빡임) — 끝나자마자 부딪히는 일 방지. 그 대신 지속시간을 줄였다.
+// 질주·거대화·무적 중에는 구덩이 위를 달린다(낙사 즉사이므로 가속 중 추락 방지). grace 는 땅 위에서만 줄어든다.
+export const ITEM_DUR = { magnet: 6, giant: 3.8, charge: 2.5, grace: 1.0 };
 
 export const ENDLESS = {
   speed0: 430, speedMax: 760, speedPerKm: 70,
-  drain0: 2.6, drainPerKm: 0.55, drainMax: 7,
+  drain0: 3.2, drainPerKm: 0.7, drainMax: 7, // v0.2 1단 점프 기준 재측정 (economy.md 3차)
   potionSec: 8, itemEvery: 480, // 물약은 거리 대신 '초' 간격 → 고속에서도 회복량이 늘지 않는다
   levelPerKm: 0.18, biomeEvery: 1500, dmgPerLevel: 0.4,
 };
@@ -65,11 +69,15 @@ export const ENH_TABLE = [ // index = 현재 레벨, 결과 = 다음 레벨
 ];
 export const ENH_PER_LV = { hp: 0.04, power: 0.05, cd: 0.02 };
 export const AWAKEN = { 5: { power: 0.1 }, 10: { hp: 0.1, power: 0.1 } };
+// 강화 대성공: 강화는 항상 성공하지만 이 확률로 '대성공' — 이번 단계의 재료(철·문장·태양)를 돌려준다(금화는 소모).
+// 실패·하락·파괴는 없다: 유료 재화가 없는 게임에서 잃는 긴장은 불공정하다. 긴장은 연출(망치 세 번, 불꽃 색)로 만든다.
+export const ENH_GREAT = 0.15;
 
 // ── 소환 ─────────────────────────────────────
 export const GACHA = {
   rates: { S: 0.03, A: 0.12, B: 0.35, C: 0.5 },
   pity: 50, // 50회째 S 확정
+  tease: 0.4, // 연출: S 가 나온 소환의 40% 는 빛기둥이 A(보라)로 시작했다가 금빛으로 '승급'한다
   cost: { knight: [1200, 10800], pet: [800, 7200] }, // [1회, 10회]
 };
 // 중복 환원 — 펫 소환이 더 싸므로 환원도 낮춘다(1회 기대 가치 < 소환가, 시장 재료 구매보다 유리하지 않게)
