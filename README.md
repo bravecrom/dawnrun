@@ -4,7 +4,7 @@
 > PC(키보드)와 모바일(터치) 브라우저에서 설치 없이 플레이.
 
 ## 플레이
-- 배포 URL: `https://<github-계정>.github.io/<저장소>/` (배포 후 갱신)
+- **▶ 플레이: https://bravecrom.github.io/dawnrun/**
 - 로컬: `python3 -m http.server 8137` → http://localhost:8137
 
 | | PC | 모바일 |
