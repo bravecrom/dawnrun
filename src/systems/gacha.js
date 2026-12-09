@@ -31,7 +31,7 @@ export function summon(S, kind, n, rng = Math.random) {
     const owned = ownedOf(S, kind);
     let dup = null;
     if (owned[def.id]) {
-      dup = DUP_REWARD[tier];
+      dup = DUP_REWARD[kind][tier];
       for (const m in dup) S.mats[m] += dup[m];
     } else owned[def.id] = { lv: 0 };
     out.push({ def, tier, isNew: !dup, dup });

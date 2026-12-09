@@ -1,5 +1,5 @@
 import { S, commit } from '../../state.js';
-import { CHAPTERS, STAGES, STAGE } from '../../data/stages.js';
+import { CHAPTERS, STAGES, STAGE, STAR_REWARDS } from '../../data/stages.js';
 import { BIOMES } from '../../data/palette.js';
 import { ROMAN, esc } from '../dom.js';
 import { go } from '../router.js';
@@ -18,11 +18,11 @@ export default {
       const open = stageOpen(`${c.id}-1`);
       const got = [1, 2, 3, 4].reduce((a, n) => a + (S.story.stars[`${c.id}-${n}`] || 0), 0);
       const b = BIOMES[c.biome];
-      return `<section class="chapter ${open ? '' : 'locked'}" style="--c1:${b.sky[0]};--c2:${b.sky[1]}">
+      return `<section class="chapter ${open ? '' : 'locked'} ${c.biome === 'dawn' ? 'chapter-light' : ''}" style="--c1:${b.sky[0]};--c2:${b.sky[1]}">
         <header class="ch-head">
           <span class="ch-num">${ROMAN[c.id]}</span>
           <div class="ch-title"><p class="ch-en">${esc(c.en)}</p><h2>${esc(c.name)}</h2></div>
-          <span class="ch-stars">★ ${got}/12</span>
+          <span class="ch-stars">★ ${got}/12${(() => { const nx = STAR_REWARDS[S.milestones.ch[c.id] || 0]; return nx ? `<small class="ch-next">다음 보상 ★${nx.stars}</small>` : ''; })()}</span>
         </header>
         <div class="ch-stages">${c.stages.map((nm, i) => {
           const id = `${c.id}-${i + 1}`, ok = stageOpen(id), st = STAGE[id];

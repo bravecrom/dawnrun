@@ -4,7 +4,7 @@ import { PETS, PET } from '../../data/pets.js';
 import { TIER_ORDER } from '../../data/palette.js';
 import { card, esc, toast } from '../dom.js';
 import { describe } from '../../game/skills.js';
-import { knightHp } from '../../systems/progression.js';
+import { squadHp } from '../../systems/progression.js';
 import { go } from '../router.js';
 
 const SLOTS = [
@@ -27,6 +27,7 @@ export default {
   render(p) {
     const sel = p.slot || 'main1';
     const sq = S.squad;
+    if (!sq.main1 || !S.knights[sq.main1]) sq.main1 = Object.keys(S.knights)[0] || 'tom'; // 손상된 세이브 방어
     const slots = SLOTS.map((s) => {
       const id = sq[s.id];
       const def = id && (s.id === 'pet' ? PET[id] : KNIGHT[id]);
@@ -47,11 +48,12 @@ export default {
     }).join('');
     return `<p class="lede">달리는 기사는 한 명. <b>교대의 깃발</b>이 있을 때만 두 번째 기사가 이어 달립니다. 후원 기사는 달리지 않고 특성만 빌려줍니다.</p>
       <div class="slots">${slots}</div>
+      <p class="sq-sum">출발 체력 <b>${squadHp(S, sq.main1)}</b><span>선봉 + 후원·펫 특성 합산 · 보급품 제외${sq.main2 && S.knights[sq.main2] ? ` · 교대 ${squadHp(S, sq.main2)}` : ''}</span></p>
       <section class="block">
         <div class="block-h"><h3>${SLOTS.find((s) => s.id === sel).label} 선택</h3>
           ${sel !== 'main1' && cur ? '<button class="btn btn-ghost sm" data-act="clear">비우기</button>' : ''}</div>
-        <p class="hint">${esc(SLOTS.find((s) => s.id === sel).note)}${!isPet ? ` · 선봉 체력 ${knightHp(KNIGHT[sq.main1], S.knights[sq.main1].lv)}` : ''}</p>
-        <div class="grid">${picks}</div>
+        <p class="hint">${esc(SLOTS.find((s) => s.id === sel).note)}</p>
+        <div class="grid">${picks || `<p class="hint">보유한 ${isPet ? '펫' : '기사'}이 없습니다 — 상점의 시장·소환에서 데려오세요.</p>`}</div>
       </section>`;
   },
   actions: {

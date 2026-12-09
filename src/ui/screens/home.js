@@ -48,13 +48,13 @@ export default {
       ${tile('IV', '기사단', 'KNIGHTS', 'vert', 'data-to="roster"', '도감 · 강화')}
       ${tile('V', '상점', 'SHOP', 'or', 'data-to="shop"', '소환 · 보급품 · 시장')}
     </nav>
-    <footer class="home-foot">PC · Space 점프 / ↓ 슬라이드 &nbsp;|&nbsp; 모바일 · 왼쪽 탭 점프 / 오른쪽 누르기 슬라이드</footer>`;
+    <footer class="home-foot">PC · Space/↑/W 점프 / ↓/S/Shift 슬라이드 / Esc 일시정지 &nbsp;|&nbsp; 모바일 · 왼쪽 탭 점프 / 오른쪽 누르기 슬라이드</footer>`;
   },
   actions: {
     settings() {
       modal(`
         <p class="m-k">SETTINGS</p><h2>설정</h2>
-        <div class="set-row"><span>효과음</span><button class="btn ${S.settings.sound ? 'btn-or' : 'btn-ghost'}" data-act="sound">${S.settings.sound ? '켜짐' : '꺼짐'}</button></div>
+        <div class="set-row"><span>효과음</span><button class="btn ${S.settings.sound ? 'btn-or' : 'btn-ghost'}" data-act="sound" aria-pressed="${S.settings.sound}">${S.settings.sound ? '켜짐' : '꺼짐'}</button></div>
         <div class="set-row"><span>프롤로그 다시 보기</span><button class="btn btn-ghost" data-act="prologue">보기</button></div>
         <div class="set-row"><span>모든 기록 초기화</span><button class="btn btn-gules" data-act="wipe">초기화</button></div>
         <div class="m-foot"><button class="btn btn-ghost" data-act="close">닫기</button></div>`, {
@@ -63,7 +63,8 @@ export default {
         wipe(d, close, m) {
           const b = m.querySelector('[data-act="wipe"]');
           if (b.dataset.armed) { wipe(); location.reload(); return; }
-          b.dataset.armed = '1'; b.textContent = '정말 초기화'; toast('한 번 더 누르면 모든 진행이 삭제됩니다.');
+          b.dataset.armed = '1'; b.textContent = '정말 초기화'; toast('4초 안에 한 번 더 누르면 모든 진행이 삭제됩니다.');
+          setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.textContent = '초기화'; } }, 4000); // 시간이 지나면 자동 해제
         },
       });
     },

@@ -28,7 +28,7 @@ export default {
         <p class="brief-k">CHAPTER ${st.ch} · ${esc(ch.en)}</p>
         <h2 class="brief-title"><span>${st.id}</span>${esc(st.name)}</h2>
         <ul class="goals"><li>★ 성문에 도달</li><li>★★ 룬 60% 수집</li><li>★★★ 룬 85% 수집</li></ul>
-        <p class="brief-meta">${st.len.toLocaleString()} M · 안개 냉기 ${st.drain.toFixed(1)}/s${st.boss ? ' · <b>챕터 보스 구간</b>' : ''}</p>
+        <p class="brief-meta">${st.len.toLocaleString()} M · 안개 냉기 ${st.drain.toFixed(1)}/s${st.boss ? ' <b class="badge-boss">챕터 보스</b>' : ''}</p>
         ${first ? `<p class="brief-reward">첫 정복 보상 — 금화 ${fmt(rw.coins)}${Object.entries(rw.mats).filter(([, v]) => v).map(([k, v]) => ` · ${MATERIALS[k].name} ${v}`).join('')}${rw.unlock ? ` · <b>${KNIGHT[rw.unlock].name} 합류</b>` : ''}</p>` : ''}
       </section>`;
     } else {
@@ -47,10 +47,11 @@ export default {
         <div class="block-h"><h3>출전 편성</h3><button class="btn btn-ghost sm" data-act="squad">편성 변경</button></div>
         <div class="pslots">
           ${slot('선봉', sq.main1, 'knight', (d) => describe(d.main))}
-          ${slot(relayOn ? '교대 · 출전' : '교대 · 깃발 필요', sq.main2, 'knight', (d) => describe(d.main))}
+          ${slot(!sq.main2 ? '교대 · 기사 없음' : relayOn ? '교대 · 출전' : '교대 · 깃발 필요', sq.main2, 'knight', (d) => describe(d.main))}
           ${slot('후원', sq.support, 'knight', (d) => describe(d.support))}
           ${slot('펫', sq.pet, 'pet', (d) => describe(d.ability))}
         </div>
+        <p class="hint roles">선봉 — 처음부터 달림 · 교대 — 깃발이 있을 때 선봉이 쓰러지면 이어 달림 · 후원 — 달리지 않고 특성만 · 펫 — 곁에서 함께 달리며 능력 발동</p>
       </section>
       <section class="block">
         <div class="block-h"><h3>보급품</h3><span class="hint">켜 둔 보급품은 출전 시 1개씩 소모됩니다</span></div>
@@ -74,7 +75,7 @@ export default {
       const b = BOOSTER[d.id];
       if (S.coins < b.price) return toast('금화가 부족합니다.');
       S.coins -= b.price; S.boosters[b.id] = (S.boosters[b.id] || 0) + 1; S.use[b.id] = true;
-      commit(); refresh();
+      commit(); toast(`${b.name} 구매 · 보유 ${S.boosters[b.id]}`); refresh();
     },
     start(d, p) { play(p.mode, p.stage); },
   },

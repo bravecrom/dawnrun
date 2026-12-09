@@ -1,14 +1,15 @@
 // 화면 라우터: 각 화면 모듈은 { title, render(params), actions, mount? } 를 export 한다.
 import { $, currencyBar, esc } from './dom.js';
-import { sfx } from '../core/audio.js';
+import { sfx, unlockAudio } from '../core/audio.js';
 
 const screens = {};
 let current = { name: 'home', params: {} };
 
 export function register(name, mod) { screens[name] = mod; }
 
-export function go(name, params = {}) {
+export function go(name, params = {}, { preserveScroll = false } = {}) {
   const app = $('#app');
+  const y = window.scrollY;
   const s = screens[name];
   current = { name, params };
   app.hidden = false;
@@ -20,6 +21,7 @@ export function go(name, params = {}) {
     </header>`;
   app.innerHTML = `${top}<main class="screen screen-${name}">${s.render(params)}</main>`;
   app.onclick = (e) => {
+    unlockAudio(); // 첫 메뉴 클릭부터 효과음이 나도록
     const el = e.target.closest('[data-act]');
     if (!el || !app.contains(el)) return;
     sfx.ui();
@@ -30,9 +32,9 @@ export function go(name, params = {}) {
     if (fn) fn(el.dataset, params, el);
   };
   if (s.mount) s.mount(app, params);
-  app.scrollTop = 0;
-  window.scrollTo(0, 0);
+  window.scrollTo(0, preserveScroll ? y : 0);
 }
 
-export const refresh = () => go(current.name, current.params);
+// 같은 화면 다시 그리기(구매·토글·강화 후) — 스크롤 위치를 지킨다
+export const refresh = () => go(current.name, current.params, { preserveScroll: true });
 export const currentScreen = () => current;

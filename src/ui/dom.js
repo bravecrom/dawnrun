@@ -10,9 +10,12 @@ export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ESC[c]);
 export const fmt = (n) => Math.floor(n).toLocaleString('ko-KR');
 export const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
 
+// 토스트는 한 번에 하나 — 새 메시지가 이전 것을 대체한다(겹침 방지)
 export function toast(msg) {
+  document.querySelectorAll('.toast').forEach((o) => o.remove());
   const t = document.createElement('div');
   t.className = 'toast';
+  t.setAttribute('role', 'status');
   t.textContent = msg;
   document.body.appendChild(t);
   setTimeout(() => t.classList.add('out'), 1800);
@@ -20,11 +23,24 @@ export function toast(msg) {
 }
 
 // 모달: html 을 띄우고 data-act 클릭을 actions 로 위임. 닫기 함수 반환.
+// 접근성: aria-modal · Esc 로 닫기 · 뒤 화면 inert · 닫으면 원래 포커스로 복귀
+let openModals = 0;
 export function modal(html, actions = {}, cls = '') {
   const m = document.createElement('div');
   m.className = `modal ${cls}`;
-  m.innerHTML = `<div class="modal-card" role="dialog">${html}</div>`;
-  const close = () => { m.classList.add('out'); setTimeout(() => m.remove(), 160); };
+  m.innerHTML = `<div class="modal-card" role="dialog" aria-modal="true" tabindex="-1">${html}</div>`;
+  const prevFocus = document.activeElement, app = document.getElementById('app');
+  let closed = false;
+  const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    document.removeEventListener('keydown', onKey);
+    if (--openModals === 0) app.inert = false;
+    m.classList.add('out');
+    setTimeout(() => m.remove(), 160);
+    if (prevFocus && prevFocus.isConnected) prevFocus.focus();
+  };
   m.addEventListener('click', (e) => {
     if (e.target === m) return close();
     const el = e.target.closest('[data-act]');
@@ -34,6 +50,9 @@ export function modal(html, actions = {}, cls = '') {
     else if (fn) fn(el.dataset, close, m);
   });
   document.body.appendChild(m);
+  openModals++; app.inert = true;
+  document.addEventListener('keydown', onKey);
+  (m.querySelector('.modal-card [data-act]:not(.m-x)') || m.querySelector('.modal-card')).focus();
   return { close, el: m };
 }
 

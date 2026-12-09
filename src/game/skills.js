@@ -2,7 +2,12 @@
 // passive(m, p, w): 질주 시작 시 수치 보정(mods)에 적용
 // fire(run, p, w) : p.cd 초마다 발동
 // w = 강화 레벨에 따른 위력 배수 (src/systems/progression.js)
+import { ENH_PER_LV, AWAKEN } from '../data/balance.js';
+
 const pct = (v) => `${Math.round(v * 100)}%`;
+// +5 각성(위력 배수)부터 방패 계열 특성이 한 단계 강해진다 — 위력이 무의미했던 특성의 성장감
+const AW1 = 1 + 5 * ENH_PER_LV.power + AWAKEN[5].power;
+const blockN = (w) => (w >= AW1 - 1e-9 ? 2 : 1);
 
 export const EFFECTS = {
   shieldPulse: { text: (p) => `${p.cd}초마다 ${p.dur}초간 성광의 방패 (무적·장애물 파괴)`, fire: (r, p, w) => r.setShield(p.dur * w) },
@@ -10,7 +15,7 @@ export const EFFECTS = {
   goldTouch: { text: (p) => `${p.cd}초마다 ${p.dur}초간 룬을 금화로 바꾸고 끌어당김`, fire: (r, p, w) => r.goldTouch(p.dur * w) },
   burnPath: { text: (p) => `${p.cd}초마다 ${p.dur}초간 앞길의 장애물을 불태움`, fire: (r, p, w) => r.burn(p.dur * w) },
   heal: { text: (p) => `${p.cd}초마다 체력 ${p.amt} 회복`, fire: (r, p, w) => r.heal(p.amt * w) },
-  block: { text: (p) => `${p.cd}초마다 피격 1회 방어 (방패 최대 3)`, fire: (r) => r.addBlock() },
+  block: { text: (p) => `${p.cd}초마다 방패 1개 (+5 각성부터 2개, 최대 3)`, fire: (r, p, w) => r.addBlock(blockN(w)) },
   magnetPulse: { text: (p) => `${p.cd}초마다 ${p.dur}초간 자석`, fire: (r, p, w) => r.magnet(p.dur * w) },
   coinLine: { text: (p) => `${p.cd}초마다 하늘에 금화 길을 놓음`, fire: (r, p, w) => r.coinLine(w) },
   wind: { text: (p) => `3단 점프 · ${p.cd}초마다 ${p.dur}초간 바람 자석`, passive: (m) => { m.maxJumps = 3; }, fire: (r, p, w) => r.magnet(p.dur * w) },
@@ -24,7 +29,7 @@ export const EFFECTS = {
   dmgReduce: { text: (p) => `받는 피해 -${pct(p.v)}`, passive: (m, p, w) => { m.dmgMul *= 1 - Math.min(0.6, p.v * w); } },
   magnetRange: { text: (p) => `자석 범위 +${pct(p.v)}`, passive: (m, p, w) => { m.magnetMul += p.v * w; } },
   drainReduce: { text: (p) => `안개 냉기(체력 감소) -${pct(p.v)}`, passive: (m, p, w) => { m.drainMul *= 1 - Math.min(0.5, p.v * w); } },
-  startBlock: { text: (p) => `출발 시 방패 ${p.v}개`, passive: (m, p) => { m.startBlock += p.v; } },
+  startBlock: { text: (p) => `출발 시 방패 ${p.v}개 (+5 각성부터 +1)`, passive: (m, p, w) => { m.startBlock += p.v + blockN(w) - 1; } },
   startHp: { text: (p) => `출발 체력 +${p.v}`, passive: (m, p, w) => { m.startHp += Math.round(p.v * w); } },
   matPct: { text: (p) => `강화 재료 발견 +${pct(p.v)}`, passive: (m, p, w) => { m.matMul += p.v * w; } },
 };

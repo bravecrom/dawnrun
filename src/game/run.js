@@ -1,8 +1,8 @@
 // 한 번의 질주(Run) = 시뮬레이션 + 렌더. DOM 을 모르고, 입력은 jump()/slide() 로만 받는다.
-import { PHYS, RUN, ITEM_DUR, ENDLESS, PX_PER_M, VIEW_H } from '../data/balance.js';
+import { PHYS, RUN, ITEM_DUR, ENDLESS, PX_PER_M, VIEW_H, GEN, SUN, FEEL, BOSS } from '../data/balance.js';
 import { T, BIOMES, BIOME_CYCLE } from '../data/palette.js';
 import { CHAPTERS } from '../data/stages.js';
-import { RUN_ITEMS, MATERIALS } from '../data/items.js';
+import { RUN_ITEMS, MATERIALS, BOOSTER } from '../data/items.js';
 import { pickPattern } from './patterns.js';
 import { createRng, hashStr } from '../core/rng.js';
 import { Pool } from '../core/pool.js';
@@ -15,7 +15,8 @@ const ITEM_KINDS = ['magnet', 'giant', 'charge', 'shield'];
 // 엔티티 그룹
 const G_OB = 0, G_GATE = 1, G_RUNE = 2, G_COIN = 3, G_BIG = 4, G_POTION = 5, G_ITEM = 6, G_MAT = 7, G_FINISH = 8;
 
-const mkEnt = () => ({ g: 0, k: '', sub: '', x: 0, y: 0, w: 0, h: 0, dead: false, mag: false });
+const mkEnt = () => ({ g: 0, k: '', sub: '', x: 0, y: 0, w: 0, h: 0, vx: 0, dead: false, mag: false });
+const mkSeg = () => ({ x0: 0, x1: 0 }); // 지면 구간 (구덩이 사이)
 const mkPart = () => ({ x: 0, y: 0, vx: 0, vy: 0, life: 0, max: 1, c: '#fff', s: 4 });
 const mkText = () => ({ x: 0, y: 0, t: 0, str: '', c: '#fff' });
 const mkPlat = () => ({ x: 0, y: 0, w: 0 });
@@ -24,6 +25,7 @@ const FONT_NUM = '900 34px Cinzel, "Noto Serif KR", serif';
 const FONT_SM = '700 13px Cinzel, "Noto Sans KR", sans-serif';
 const FONT_KR = '900 15px "Noto Sans KR", sans-serif';
 const FONT_BANNER = '900 44px "Noto Serif KR", serif';
+const FX_LABEL = ['방패', '돌격', '거인', '자석', '금고', '화염']; // HUD 효과 알약 — 매 프레임 배열을 만들지 않도록 고정
 
 export class Run {
   /**
@@ -41,26 +43,30 @@ export class Run {
     this.prevBiome = null; this.fade = 0;
 
     this.ents = new Pool(mkEnt, 320);
-    this.parts = new Pool(mkPart, 240);
+    this.parts = new Pool(mkPart, 320);
     this.texts = new Pool(mkText, 24);
     this.plats = new Pool(mkPlat, 24);
-    this.grounds = [{ x0: -2000, x1: 1400 }];
+    this.segs = new Pool(mkSeg, 16);
+    this.grounds = this.segs.live; // 순서가 유지되는 지면 구간 배열(풀 소유)
+    const g0 = this.segs.get(); g0.x0 = -2000; g0.x1 = 1400;
     this.genX = 1400;
     this.lastPotion = 0; this.lastItem = 0;
     this.finishX = this.stage ? this.stage.len * PX_PER_M : Infinity;
-    this.finishPlaced = false;
+    this.finishPlaced = false; this.sunPlaced = false; this.lastPat = null;
 
     this.dist = 0; this.time = 0;
     this.speed = this.stage ? this.stage.speed : ENDLESS.speed0;
     this.drain = this.stage ? this.stage.drain : ENDLESS.drain0;
-    this.score = 0; this.coins = 0; this.runeGot = 0; this.runeTotal = 0; this.hits = 0;
+    this.score = 0; this.coins = 0; this.runeGot = 0; this.runeTotal = 0; this.runeMissed = 0; this.hits = 0;
     this.mats = { iron: 0, crest: 0, sun: 0 };
 
     this.state = 'run'; this.endT = 0; this.cleared = false; this.reported = false;
+    this.calm = !!o.reducedMotion; this.hitStopT = 0; // 움직임 줄이기 설정이면 흔들림·번쩍임·정지 끔
+    this.fxT = new Float32Array(6);
     this.shake = 0; this.flash = 0; this.bannerT = 0; this.bannerStr = ''; this.bannerC = T.gules;
     this.inv = 0; this.shieldT = 0; this.chargeT = 0; this.giantT = 0; this.magnetT = 0; this.goldT = 0; this.burnT = 0;
-    this.giantS = 1; this.jumpBuf = 0;
-    this.p = { y: GY, vy: 0, jumps: 0, ground: true, slide: false, slideHeld: false, rescue: false, anim: 0 };
+    this.giantS = 1; this.jumpBuf = 0; this.coyoteT = 0;
+    this.p = { y: GY, vy: 0, jumps: 0, ground: true, slide: false, slideHeld: false, fastFall: false, rescue: false, anim: 0 };
     this.petY = GY - 90;
 
     this.runners = o.runners; this.ri = 0;
@@ -68,17 +74,28 @@ export class Run {
     this.setupRunner(0);
     this.hp = this.maxHp;
     this.blocks = this.mods.startBlock;
-    if (o.boosters.startCharge) this.startCharge(5);
-    this.banner('출정!', T.azure);
+    if (o.boosters.startCharge) this.startCharge(BOOSTER.startCharge.v);
+    // 보스 스테이지: 별도 시드의 창 투척 타이머 (지형 시드와 분리 → 지형은 그대로)
+    this.bossRng = this.stage && this.stage.boss ? createRng(hashStr(this.stage.id + ':boss')) : null;
+    this.boltT = BOSS.every; this.warnT = 0; this.warnY = 0;
+    if (this.stage && this.stage.boss) this.banner(`보스 · ${this.stage.name}`, T.gules);
+    else this.banner('출정!', T.azure);
 
     this.onEnd = null;
     this.builder = makeBuilder(this);
     // 매 프레임 새 함수를 만들지 않도록 미리 바인딩
-    this._deadEnt = (e) => e.dead || e.x + e.w < this.dist - 200;
+    this._deadEnt = (e) => {
+      if (e.dead) return true;
+      if (e.x + e.w >= this.dist - 200) return false;
+      if (e.g === G_RUNE) this.runeMissed++; // 지나쳐 버린 룬 → HUD 수집률 분모
+      return true;
+    };
     this._deadPart = (p) => p.life <= 0;
     this._deadText = (t) => t.t <= 0;
     this._deadPlat = (p) => p.x + p.w < this.dist - 200;
-    this._hudScore = -1; this._hudScoreStr = '0';
+    this._deadSeg = (sg) => sg.x1 < this.dist - 400 && sg !== this.grounds[this.grounds.length - 1];
+    this._hudHp = -1; this._hudHpStr = ''; this._hudM = -1; this._hudMStr = ''; this._hudCoin = -1; this._hudCoinStr = '0';
+    this._hudScore = -1; this._hudScoreStr = '0'; this._hudRune = -1; this._hudRuneStr = '';
   }
 
   setupRunner(i) {
@@ -87,14 +104,15 @@ export class Run {
     applyPassive(m, r.def.main, r.power);
     if (o.support) applyPassive(m, o.support.def.support, o.support.power);
     if (o.pet) applyPassive(m, o.pet.def.ability, o.pet.power);
-    if (b.fortune) m.coinMul += 0.25;
+    if (b.fortune) m.coinMul += BOOSTER.fortune.v;
     this.mods = m;
-    this.maxHp = Math.round(r.hp * m.hpMul + m.startHp + (b.vigor ? 30 : 0));
+    this.maxHp = Math.round(r.hp * m.hpMul + m.startHp + (b.vigor ? BOOSTER.vigor.v : 0));
     this.actors = [];
-    const a1 = makeActor(r.def.main, r.power, r.cdMul);
-    if (a1) this.actors.push(a1);
-    if (o.pet) { const a2 = makeActor(o.pet.def.ability, o.pet.power, o.pet.cdMul); if (a2) this.actors.push(a2); }
-    this.pickR = b.lodestone ? RUN.lodestoneR * m.magnetMul : RUN.pickupR;
+    this.kActor = makeActor(r.def.main, r.power, r.cdMul); // HUD 쿨다운 링: 기사·펫 따로
+    this.pActor = o.pet ? makeActor(o.pet.def.ability, o.pet.power, o.pet.cdMul) : null;
+    if (this.kActor) this.actors.push(this.kActor);
+    if (this.pActor) this.actors.push(this.pActor);
+    this.pickR = (b.lodestone ? RUN.lodestoneR : RUN.pickupR) * m.magnetMul; // 자석 범위 특성은 부적 없이도 적용
     this.runner = r;
     this.reviveUsed = false;
   }
@@ -106,11 +124,13 @@ export class Run {
     if (this.state !== 'run') return;
     const p = this.p;
     if (p.rescue) return;
-    if (p.ground) { p.vy = PHYS.jumpV; p.ground = false; p.jumps = 1; p.slideHeld = false; sfx.jump(); }
-    else if (p.jumps < this.mods.maxJumps) { p.vy = PHYS.airJumpV; p.jumps++; sfx.jump(); this.burst(this.dist + PX, p.y, 6, T.argent, 120); }
+    // 슬라이드를 누른 채 점프해도 slideHeld 는 유지 → 착지하면 다시 슬라이드. 급강하만 끊는다.
+    if (p.ground || this.coyoteT > 0) { p.vy = PHYS.jumpV; p.ground = false; p.jumps = 1; p.fastFall = false; this.coyoteT = 0; sfx.jump(); }
+    else if (p.jumps < this.mods.maxJumps) { p.vy = PHYS.airJumpV; p.jumps++; p.fastFall = false; sfx.jump(); this.burst(this.dist + PX, p.y, 6, T.argent, 120); }
     else this.jumpBuf = PHYS.jumpBuffer;
   }
-  slide(on) { this.p.slideHeld = on; }
+  // 급강하는 '공중에서 새로 누른' 슬라이드에만 걸린다.
+  slide(on) { const p = this.p; p.slideHeld = on; p.fastFall = on && !p.ground; }
 
   // ── 스킬 API (skills.js 에서 호출) ────────────
   setShield(d) { this.shieldT = Math.max(this.shieldT, d); this.popText('성광의 방패', T.or); }
@@ -118,11 +138,16 @@ export class Run {
   goldTouch(d) { this.goldT = Math.max(this.goldT, d); this.magnetT = Math.max(this.magnetT, d); this.popText('왕실 금고', T.or); }
   burn(d) { this.burnT = Math.max(this.burnT, d); }
   heal(n) { if (this.state !== 'run') return; this.hp = Math.min(this.maxHp, this.hp + n); this.popText(`+${Math.round(n)}`, T.vert); sfx.heal(); }
-  addBlock() { if (this.blocks < 3) this.blocks++; }
+  addBlock(n = 1) { this.blocks = Math.min(3, this.blocks + n); }
   magnet(d) { this.magnetT = Math.max(this.magnetT, d); }
   coinLine(w) {
-    const x0 = this.dist + this.W * 0.55, n = Math.round(10 * w);
-    for (let i = 0; i < n; i++) this.pick('coin', x0 + i * 40, GY - 190 - Math.sin(i * 0.5) * 20);
+    // 화면 폭과 무관하게 기사 앞 고정 거리에서 시작, 결승선은 넘지 않는다
+    const x0 = this.dist + PX + 460, n = Math.round(10 * w);
+    for (let i = 0; i < n; i++) {
+      const x = x0 + i * 40;
+      if (x > this.finishX - 80) break;
+      this.pick('coin', x, GY - 190 - Math.sin(i * 0.5) * 20);
+    }
   }
 
   level() {
@@ -132,7 +157,7 @@ export class Run {
   // ── 생성 ──────────────────────────────
   spawn(g, k, x, y, w, h, sub = '') {
     const e = this.ents.get();
-    e.g = g; e.k = k; e.sub = sub; e.x = x; e.y = y; e.w = w; e.h = h; e.dead = false; e.mag = false;
+    e.g = g; e.k = k; e.sub = sub; e.x = x; e.y = y; e.w = w; e.h = h; e.vx = 0; e.dead = false; e.mag = false;
     return e;
   }
   pick(k, cx, cy, sub) {
@@ -145,61 +170,76 @@ export class Run {
   pit(x, w) {
     const last = this.grounds[this.grounds.length - 1];
     last.x1 = Math.max(last.x0, x);
-    this.grounds.push({ x0: x + w, x1: x + w });
+    const sg = this.segs.get(); sg.x0 = sg.x1 = x + w;
   }
 
   gen() {
     const x = this.genX;
-    if (x >= this.finishX - 700) {
-      if (!this.finishPlaced) {
-        this.finishPlaced = true;
-        this.extendGround(this.finishX + 5000);
-        for (let rx = x + 80; rx < this.finishX - 40; rx += 56) this.pick('rune', rx, GY - 22);
-        this.spawn(G_FINISH, 'finish', this.finishX, GY - 230, 160, 230);
-      }
-      this.genX = Infinity;
-      return;
-    }
+    if (x >= this.finishX - 700) { this.placeFinish(x); return; }
     const lvl = this.level();
-    const gap = 150 + this.rng() * 170 * (1 - lvl * 0.45);
+    const gap = Math.max(GEN.gapFloor, this.speed * GEN.gapSec, GEN.gap0 + this.rng() * GEN.gapRand * (1 - lvl * GEN.gapLvl));
+    const pat = pickPattern(this.rng, lvl, this.lastPat);
+    this.lastPat = pat;
+    // 패턴이 결승선 근처까지 넘어가면 배치하지 않고 바로 결승 구간으로 (결승선 너머 생성 금지)
+    if (x + gap + pat.len >= this.finishX - 240) { this.placeFinish(x); return; }
     this.extendGround(x + gap);
     this.extras(x + gap * 0.5);
-    const pat = pickPattern(this.rng, lvl);
     this.builder.at(x + gap);
     pat.build(this.builder);
     this.genX = x + gap + pat.len;
     this.extendGround(this.genX);
   }
 
+  // 결승 구간: 평지 + 룬 길 + 깃발. genX 를 막아 이후 생성은 없다.
+  placeFinish(x) {
+    if (!this.finishPlaced) {
+      this.finishPlaced = true;
+      this.extendGround(this.finishX + 5000);
+      for (let rx = x + 80; rx < this.finishX - 40; rx += 56) this.pick('rune', rx, GY - 22);
+      this.spawn(G_FINISH, 'finish', this.finishX, GY - 230, 160, 230);
+    }
+    this.genX = Infinity;
+  }
+
   // 패턴 사이 평지에 물약 · 아이템 · 강화 재료
   extras(x) {
     const st = this.stage;
-    const potionEvery = (st ? st.potionEvery : ENDLESS.potionEvery) * PX_PER_M;
+    const potionEvery = st ? st.potionEvery * PX_PER_M : ENDLESS.potionSec * this.speed;
     if (x - this.lastPotion >= potionEvery) { this.lastPotion = x; this.pick('potion', x, GY - 60); return; }
+    if (st && st.boss && !this.sunPlaced && x >= this.finishX * SUN.bossAt) { this.sunPlaced = true; this.pick('mat', x, GY - 50, 'sun'); return; }
     const itemEvery = (st ? st.itemEvery : ENDLESS.itemEvery) * PX_PER_M;
     if (x - this.lastItem >= itemEvery && this.rng() < 0.5) {
       this.lastItem = x; this.pick('item', x, GY - 70, ITEM_KINDS[(this.rng() * 4) | 0]); return;
     }
+    if (!st && x > SUN.endlessFrom * PX_PER_M && this.rng() < SUN.endlessRate * this.mods.matMul) { this.pick('mat', x, GY - 50, 'sun'); return; }
     const r = this.rng() / this.mods.matMul;
-    const sunOk = st ? st.boss : x > 2000 * PX_PER_M;
-    if (sunOk && r < 0.004) this.pick('mat', x, GY - 50, 'sun');
-    else if (r < 0.02) this.pick('mat', x, GY - 50, 'crest');
+    if (r < 0.02) this.pick('mat', x, GY - 50, 'crest');
     else if (r < 0.08) this.pick('mat', x, GY - 50, 'iron');
   }
 
   // ── 시뮬레이션 ──────────────────────────
   step(dt) {
+    if (this.hitStopT > 0 && this.state === 'run') { this.hitStopT -= dt; return; } // 타격 정지
     this.time += dt;
     if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 2.5);
     if (this.flash > 0) this.flash -= dt;
     if (this.bannerT > 0) this.bannerT -= dt;
     if (this.fade > 0) this.fade -= dt;
     this.updateFx(dt);
+    if (this.o.pet) {
+      const p = this.p, target = this.o.pet.def.fly ? p.y - 96 * this.giantS + Math.sin(this.time * 3) * 6 : Math.min(p.y, GY);
+      this.petY += (target - this.petY) * Math.min(1, dt * 8);
+    }
 
     if (this.state === 'end') {
       this.endT += dt;
       if (this.cleared) { this.dist += this.speed * dt; this.p.anim += dt * 1.2; }
-      else { this.p.vy += PHYS.gravity * 0.3 * dt; }
+      else {
+        // 쓰러짐: 살짝 튀어 올랐다가 땅(없으면 화면 아래)으로 떨어진다
+        const p = this.p;
+        p.vy += PHYS.gravity * 0.3 * dt; p.y += p.vy * dt;
+        if (p.y > GY && this.groundAt(this.dist + PX)) { p.y = GY; p.vy = 0; }
+      }
       if (this.endT > 1.7 && !this.reported) { this.reported = true; if (this.onEnd) this.onEnd(this.result()); }
       return;
     }
@@ -217,6 +257,8 @@ export class Run {
     const dx = spd * dt;
     this.dist += dx;
     this.score += (dx / PX_PER_M) * RUN.meterScore * m.scoreMul;
+    // 금화는 얻는 순간의 배수로 적립 → 교대로 mods 가 바뀌어도 소급되지 않는다
+    this.coins += (dx / PX_PER_M) * RUN.distCoinPerM * m.coinMul;
     p.anim += dt * (spd / 430);
 
     // 타이머
@@ -228,6 +270,7 @@ export class Run {
     if (this.goldT > 0) this.goldT -= dt;
     if (this.burnT > 0) { this.burnT -= dt; if (Math.random() < 0.5) this.burst(this.dist + PX + 120 + Math.random() * 260, GY - Math.random() * 60, 1, T.gules, 60); }
     if (this.jumpBuf > 0) this.jumpBuf -= dt;
+    if (this.coyoteT > 0) this.coyoteT -= dt;
     const targetS = this.giantT > 0 ? 1.7 : 1;
     this.giantS += (targetS - this.giantS) * Math.min(1, dt * 8);
 
@@ -236,6 +279,8 @@ export class Run {
       a.t -= dt;
       if (a.t <= 0) { a.t += a.cd; a.fire(this); }
     }
+
+    if (this.bossRng) this.bossStep(dt);
 
     // 흑안개의 냉기
     this.hp -= this.drain * m.drainMul * dt;
@@ -247,14 +292,17 @@ export class Run {
       if (this.groundAt(wx) && p.y < GY - 120) { p.rescue = false; p.jumps = 1; }
     } else {
       const prevY = p.y;
-      p.vy += (PHYS.gravity + (p.slideHeld && !p.ground ? PHYS.fastFall : 0)) * dt;
+      p.vy += (PHYS.gravity + (p.fastFall && !p.ground ? PHYS.fastFall : 0)) * dt;
       p.y += p.vy * dt;
       const surf = p.vy >= 0 ? this.surfaceY(wx, prevY, p.y) : null;
       if (surf !== null) {
-        if (!p.ground) this.burst(wx, surf, 4, 'rgba(238,233,222,.6)', 80);
-        p.y = surf; p.vy = 0; p.ground = true; p.jumps = 0;
+        if (!p.ground) {
+          if (p.fastFall) { this.burst(wx, surf, 10, 'rgba(238,233,222,.7)', 220); if (!this.calm) this.shake = Math.max(this.shake, 0.15); }
+          else this.burst(wx, surf, 4, 'rgba(238,233,222,.6)', 80);
+        }
+        p.y = surf; p.vy = 0; p.ground = true; p.jumps = 0; p.fastFall = false;
         if (this.jumpBuf > 0) { this.jumpBuf = 0; this.jump(); }
-      } else if (p.ground) { p.ground = false; if (p.jumps < 1) p.jumps = 1; }
+      } else if (p.ground) { p.ground = false; if (p.jumps < 1) p.jumps = 1; this.coyoteT = PHYS.coyote; }
       p.slide = p.slideHeld && p.ground;
       if (p.y > H + 80) {
         p.rescue = true; this.inv = 1.5;
@@ -264,7 +312,7 @@ export class Run {
     }
     // 생성
     while (this.genX < this.dist + this.W + 400) this.gen();
-    while (this.grounds.length > 1 && this.grounds[0].x1 < this.dist - 400) this.grounds.shift();
+    this.segs.sweep(this._deadSeg);
 
     this.collide(dt, wx);
 
@@ -272,6 +320,25 @@ export class Run {
     this.plats.sweep(this._deadPlat);
 
     if (this.hp <= 0) this.knockedOut();
+  }
+
+  // 잿빛 창: 예고선 → 화면 오른쪽에서 날아온다. 낮으면 점프, 높으면 슬라이드.
+  bossStep(dt) {
+    if (this.dist < this.finishX * BOSS.from || this.dist > this.finishX - this.W) { this.warnT = 0; return; }
+    if (this.warnT > 0) {
+      this.warnT -= dt;
+      if (this.warnT <= 0) {
+        const e = this.spawn(G_OB, 'bolt', this.dist + this.W + 40, this.warnY - BOSS.h / 2, BOSS.w, BOSS.h);
+        e.vx = -BOSS.vx;
+      }
+      return;
+    }
+    this.boltT -= dt;
+    if (this.boltT <= 0) {
+      this.boltT = BOSS.every * (0.8 + this.bossRng() * 0.4);
+      this.warnT = BOSS.warn;
+      this.warnY = GY - (this.bossRng() < 0.5 ? BOSS.lowY : BOSS.highY);
+    }
   }
 
   groundAt(wx) {
@@ -298,19 +365,20 @@ export class Run {
     const pcy = p.y - ph / 2;
     const magR = this.magnetT > 0 ? RUN.magnetR * this.mods.magnetMul : this.pickR;
     const magR2 = magR * magR;
-    const smashing = this.shieldT > 0 || this.chargeT > 0 || this.giantT > 0;
+    const smashing = this.shieldT > 0 || this.chargeT > 0 || this.giantT > 0 || this.giantS > 1.15; // 축소 중에도 판정 보호
     const k = Math.min(1, dt * 14);
     const E = this.ents.live;
     for (let i = 0; i < E.length; i++) {
       const e = E[i];
       if (e.dead) continue;
+      if (e.vx !== 0) e.x += e.vx * dt;
       const g = e.g;
       if (g >= G_RUNE && g <= G_MAT) {
         const cx = e.x + e.w / 2, cy = e.y + e.h / 2, ddx = wx - cx, ddy = pcy - cy;
         if (e.mag || (cx > wx - 60 && ddx * ddx + ddy * ddy < magR2)) { e.mag = true; e.x += ddx * k; e.y += ddy * k; }
         if (e.x < R && e.x + e.w > L && e.y < B && e.y + e.h > Tp) this.collect(e);
       } else if (g === G_OB || g === G_GATE) {
-        if (this.burnT > 0 && e.x < wx + 420 && e.x + e.w > wx) { this.smash(e, T.gules); continue; }
+        if (this.burnT > 0 && e.x < wx + 420 && e.x + e.w > wx) { this.smash(e, T.gules, false); continue; }
         // 판정은 살짝 관대하게(4px)
         if (e.x + 4 < R && e.x + e.w - 4 > L && e.y + 4 < B && e.y + e.h - 2 > Tp) {
           if (smashing) this.smash(e, T.or);
@@ -330,11 +398,12 @@ export class Run {
     switch (e.g) {
       case G_RUNE:
         this.runeGot++;
-        if (this.goldT > 0) { this.coins += RUN.coinValue; this.score += RUN.coinScore * m.scoreMul; sfx.coin(); }
+        if (this.goldT > 0) { this.coins += RUN.coinValue * m.coinMul; this.score += RUN.coinScore * m.scoreMul; sfx.coin(); }
         else { this.score += RUN.runeScore * m.runeMul * m.scoreMul; sfx.rune(); }
+        this.burst(e.x + e.w / 2, e.y + e.h / 2, 2, T.argent, 90);
         break;
-      case G_COIN: this.coins += RUN.coinValue; this.score += RUN.coinScore * m.scoreMul; sfx.coin(); break;
-      case G_BIG: this.coins += RUN.bigCoin; this.score += 50 * m.scoreMul; sfx.coin(); this.popText(`+${RUN.bigCoin}`, T.or); break;
+      case G_COIN: this.coins += RUN.coinValue * m.coinMul; this.score += RUN.coinScore * m.scoreMul; sfx.coin(); this.burst(e.x + e.w / 2, e.y + e.h / 2, 2, T.or, 90); break;
+      case G_BIG: this.coins += RUN.bigCoin * m.coinMul; this.score += 50 * m.scoreMul; sfx.coin(); this.popText(`+${RUN.bigCoin}`, T.or); this.burst(e.x + e.w / 2, e.y + e.h / 2, 10, T.or, 200); break;
       case G_POTION: this.heal(RUN.potionHeal * m.potionMul); break;
       case G_ITEM: {
         const d = m.itemDurMul;
@@ -343,18 +412,18 @@ export class Run {
         else if (e.sub === 'charge') this.chargeT = Math.max(this.chargeT, ITEM_DUR.charge * d);
         else this.addBlock();
         this.popText(RUN_ITEMS[e.sub].name, T.or); sfx.item();
-        this.burst(e.x, e.y, 10, T.or, 200);
+        this.burst(e.x + e.w / 2, e.y + e.h / 2, 10, T.or, 200);
         break;
       }
       case G_MAT: this.mats[e.sub] += 1; this.popText(MATERIALS[e.sub].name, T.argent); sfx.item(); break;
     }
   }
 
-  smash(e, color) {
+  smash(e, color, stop = true) {
     e.dead = true;
     this.score += RUN.smashScore * this.mods.scoreMul;
     this.burst(e.x + e.w / 2, Math.max(e.y + e.h / 2, GY - 120), 12, color, 320);
-    this.shake = Math.max(this.shake, 0.25);
+    if (!this.calm) { this.shake = Math.max(this.shake, 0.25); if (stop) this.hitStopT = Math.max(this.hitStopT, FEEL.smashStop); }
     sfx.smash();
   }
 
@@ -362,7 +431,7 @@ export class Run {
     this.hp -= n * this.mods.dmgMul;
     this.hits++;
     if (!isPit) this.inv = RUN.invulnAfterHit;
-    this.shake = 0.6; this.flash = 0.25;
+    if (!this.calm) { this.shake = 0.6; this.flash = 0.25; this.hitStopT = FEEL.hitStop; } else this.flash = 0.1;
     this.popText(`-${Math.round(n * this.mods.dmgMul)}`, T.gules);
     sfx.hit();
   }
@@ -386,10 +455,18 @@ export class Run {
     if (this.state !== 'run') return;
     this.state = 'end'; this.cleared = cleared; this.endT = 0;
     if (cleared) { this.banner('정복!', T.or); sfx.clear(); }
-    else { this.banner(this.stage ? '쓰러짐' : '원정 종료', T.gules); this.p.vy = -300; }
+    else {
+      this.banner(this.stage ? '쓰러짐' : '원정 종료', T.gules);
+      const p = this.p;
+      p.rescue = false; p.y = Math.min(p.y, GY); p.vy = -300; // 구덩이 추락 직후라도 화면 안에서 연출
+    }
   }
 
-  abort() { this.end(false); this.endT = 99; }
+  // 포기: 연출 없이 즉시 정산으로
+  abort() {
+    this.end(false);
+    if (!this.reported) { this.reported = true; if (this.onEnd) this.onEnd(this.result()); }
+  }
 
   result() {
     const ratio = this.runeTotal ? this.runeGot / this.runeTotal : 0;
@@ -399,7 +476,7 @@ export class Run {
       cleared: this.cleared,
       score: Math.floor(this.score),
       distM: Math.floor(this.dist / PX_PER_M),
-      coins: Math.floor((this.coins + (this.dist / PX_PER_M) * RUN.distCoinPerM) * this.mods.coinMul),
+      coins: Math.floor(this.coins),
       runeRatio: ratio,
       mats: { ...this.mats },
       hits: this.hits,
@@ -483,8 +560,8 @@ export class Run {
       const x = e.x - d;
       if (x > W + 20 || x + e.w < -20) continue;
       switch (e.g) {
-        case G_OB: g.drawImage(art.obstacleSprite(e.k, this.biomeId), x, e.y, e.w, e.h); break;
-        case G_GATE: art.drawGate(g, x, e.y, e.w, e.y + e.h, b); break;
+        case G_OB: g.drawImage(e.k === 'bolt' ? art.boltSprite() : art.obstacleSprite(e.k, this.biomeId), x, e.y, e.w, e.h); break;
+        case G_GATE: g.drawImage(art.gateSprite(e.w, e.h, this.biomeId), x, e.y, e.w, e.h + 12); break;
         case G_RUNE: {
           const spr = this.goldT > 0 ? art.pickupSprite('coin') : art.pickupSprite('rune');
           g.drawImage(spr, x, e.y + Math.sin(t * 4 + e.x * 0.01) * 2, e.w, e.h); break;
@@ -493,7 +570,7 @@ export class Run {
           const kk = Math.max(0.2, Math.abs(Math.cos(t * 5 + e.x * 0.02)));
           g.drawImage(art.pickupSprite(e.k), x + (e.w * (1 - kk)) / 2, e.y, e.w * kk, e.h); break;
         }
-        case G_FINISH: art.drawFinish(g, x, b); break;
+        case G_FINISH: g.drawImage(art.finishSprite(), x - 6, GY - 230, 172, 230); break;
         default: g.drawImage(art.pickupSprite(e.k, e.sub), x, e.y + Math.sin(t * 3 + e.x) * 3, e.w, e.h);
       }
     }
@@ -501,10 +578,8 @@ export class Run {
     // 펫
     const pet = this.o.pet, p = this.p;
     if (pet) {
-      const target = pet.def.fly ? p.y - 96 * this.giantS + Math.sin(t * 3) * 6 : Math.min(p.y, GY);
-      this.petY += (target - this.petY) * 0.12;
       const fr = Math.floor(p.anim * 8) % 4;
-      g.drawImage(art.petSprite(pet.def, fr), PX - 82 * this.giantS - 32, this.petY - 60, 64, 64);
+      g.drawImage(art.petSprite(pet.def, fr, pet.lv), PX - 82 * this.giantS - 32, this.petY - 60, 64, 64);
     }
 
     // 기사
@@ -549,16 +624,40 @@ export class Run {
     }
     g.globalAlpha = 1;
 
+    // 보스 창 예고선 — 오른쪽에서 들어올 높이를 깜빡이며 알린다
+    if (this.warnT > 0) {
+      g.globalAlpha = 0.45 + 0.35 * Math.sin(t * 24);
+      g.fillStyle = T.gules; g.fillRect(PX + 60, this.warnY - 2, W - PX - 60, 4);
+      g.drawImage(art.warnSprite(), W - 64, this.warnY - 22, 44, 44);
+      g.globalAlpha = 1;
+    }
+
     // 흑안개 (체력이 낮을수록 짙어짐)
     const hr = Math.max(0, this.hp / this.maxHp);
     g.globalAlpha = 0.35 + (1 - hr) * 0.55;
     g.drawImage(art.fogSprite(), -20 + Math.sin(t * 2) * 8, 0, 260 + (1 - hr) * 120, H);
     g.globalAlpha = 1;
+    // 위기: 화면 가장자리 적색 비네트(움직임 줄이기면 맥동 없이)
+    if (hr < FEEL.lowHp && this.state === 'run') {
+      g.globalAlpha = (1 - hr / FEEL.lowHp) * (this.calm ? 0.6 : 0.45 + 0.3 * Math.sin(t * 7));
+      g.drawImage(art.vignetteSprite(), -20, -20, W + 40, H + 40);
+      g.globalAlpha = 1;
+    }
 
-    if (this.flash > 0) { g.fillStyle = `rgba(194,53,43,${this.flash})`; g.fillRect(0, 0, W, H); }
+    // 흔들림 오프셋이 있어도 가장자리가 비지 않게 여유 있게 칠한다
+    if (this.flash > 0) { g.globalAlpha = Math.min(1, this.flash); g.fillStyle = T.gules; g.fillRect(-20, -20, W + 40, H + 40); g.globalAlpha = 1; }
 
     g.setTransform(sc, 0, 0, sc, 0, 0);
     this.drawHud(g, W, hr);
+  }
+
+  cdRing(g, cx, cy, a, c) {
+    g.strokeStyle = 'rgba(22,21,26,.7)'; g.lineWidth = 7;
+    g.beginPath(); g.arc(cx, cy, 12, 0, Math.PI * 2); g.stroke();
+    g.strokeStyle = 'rgba(238,233,222,.25)'; g.lineWidth = 4;
+    g.beginPath(); g.arc(cx, cy, 12, 0, Math.PI * 2); g.stroke();
+    g.strokeStyle = c;
+    g.beginPath(); g.arc(cx, cy, 12, -Math.PI / 2, -Math.PI / 2 + (1 - a.t / a.cd) * Math.PI * 2); g.stroke();
   }
 
   drawHud(g, W, hr) {
@@ -568,17 +667,19 @@ export class Run {
     g.fillStyle = hr < 0.25 ? T.gules : T.argent; g.fillRect(x, y, w * hr, h);
     g.fillStyle = 'rgba(22,21,26,.5)';
     for (let k = 1; k < 10; k++) g.fillRect(x + (w * k) / 10, y, 2, h);
-    g.font = FONT_SM; g.textAlign = 'left'; g.fillStyle = T.argent;
-    g.fillText(`${this.runner.def.name}  ${Math.ceil(Math.max(0, this.hp))} / ${this.maxHp}`, x, y + h + 18);
+    g.font = FONT_SM; g.textAlign = 'left'; g.lineJoin = 'round'; g.strokeStyle = 'rgba(22,21,26,.85)'; g.lineWidth = 4;
+    const hpN = Math.ceil(Math.max(0, this.hp)) * 10000 + this.maxHp + this.ri * 1e9; // 바뀔 때만 문자열 생성
+    if (hpN !== this._hudHp) { this._hudHp = hpN; this._hudHpStr = `${this.runner.def.name}  ${Math.ceil(Math.max(0, this.hp))} / ${this.maxHp}`; }
+    g.strokeText(this._hudHpStr, x, y + h + 18);
+    g.fillStyle = T.argent; g.fillText(this._hudHpStr, x, y + h + 18);
 
-    // 스킬 쿨다운 링
-    const a = this.actors[0];
-    if (a) {
-      const cx = x + w + 26, cy = y + 9;
-      g.strokeStyle = 'rgba(238,233,222,.25)'; g.lineWidth = 4;
-      g.beginPath(); g.arc(cx, cy, 12, 0, Math.PI * 2); g.stroke();
-      g.strokeStyle = T.or;
-      g.beginPath(); g.arc(cx, cy, 12, -Math.PI / 2, -Math.PI / 2 + (1 - a.t / a.cd) * Math.PI * 2); g.stroke();
+    // 스킬 쿨다운 링 — 기사(금) · 펫(은, 작은 '펫' 표기)
+    if (this.kActor) this.cdRing(g, x + w + 26, y + 9, this.kActor, T.or);
+    if (this.pActor) {
+      const px = x + w + (this.kActor ? 60 : 26);
+      this.cdRing(g, px, y + 9, this.pActor, T.argent);
+      g.font = '700 10px "Noto Sans KR", sans-serif'; g.textAlign = 'center'; g.fillStyle = T.argent;
+      g.fillText('펫', px, y + 38); g.textAlign = 'left';
     }
     // 교대 대기
     if (this.relay) {
@@ -590,32 +691,49 @@ export class Run {
     // 점수 (중앙)
     const sc = Math.floor(this.score);
     if (sc !== this._hudScore) { this._hudScore = sc; this._hudScoreStr = sc.toLocaleString('en-US'); }
-    g.textAlign = 'center'; g.font = FONT_NUM; g.fillStyle = T.argent;
-    g.fillText(this._hudScoreStr, W / 2, 52);
-    g.font = FONT_SM; g.fillStyle = 'rgba(238,233,222,.7)';
-    g.fillText(`${Math.floor(this.dist / PX_PER_M)} M`, W / 2, 72);
+    // 밝은 하늘(새벽 성채)에서도 읽히도록 흑(sable) 외곽선 — 금속 위 금속 금지
+    g.textAlign = 'center'; g.font = FONT_NUM; g.lineJoin = 'round'; g.strokeStyle = 'rgba(22,21,26,.85)'; g.lineWidth = 5;
+    g.strokeText(this._hudScoreStr, W / 2, 52);
+    g.fillStyle = T.argent; g.fillText(this._hudScoreStr, W / 2, 52);
+    g.font = FONT_SM; g.lineWidth = 4;
+    const mm = Math.floor(this.dist / PX_PER_M);
+    if (mm !== this._hudM) { this._hudM = mm; this._hudMStr = `${mm} M`; }
+    g.strokeText(this._hudMStr, W / 2, 72);
+    g.fillStyle = 'rgba(238,233,222,.85)'; g.fillText(this._hudMStr, W / 2, 72);
 
     // 스토리 진행 바
     if (this.stage) {
       const pw = Math.min(360, W * 0.36), px = W / 2 - pw / 2, r = Math.min(1, this.dist / this.finishX);
-      g.fillStyle = 'rgba(238,233,222,.2)'; g.fillRect(px, 84, pw, 4);
+      g.fillStyle = 'rgba(22,21,26,.6)'; g.fillRect(px - 2, 82, pw + 4, 8);
+      g.fillStyle = 'rgba(238,233,222,.25)'; g.fillRect(px, 84, pw, 4);
       g.fillStyle = T.or; g.fillRect(px, 84, pw * r, 4);
+      // 룬 수집률(지나온 룬 기준) — ★★ 60% · ★★★ 85%
+      const seen = this.runeGot + this.runeMissed;
+      const rp = seen ? Math.floor((this.runeGot / seen) * 100) : 100;
+      if (rp !== this._hudRune) { this._hudRune = rp; this._hudRuneStr = `룬 ${rp}%  ${rp >= 85 ? '★★★' : rp >= 60 ? '★★' : '★'}`; }
+      g.font = FONT_SM; g.textAlign = 'left'; g.lineWidth = 4;
+      g.strokeText(this._hudRuneStr, px + pw + 12, 91);
+      g.fillStyle = rp >= 85 ? T.or : rp >= 60 ? T.argent : 'rgba(238,233,222,.7)';
+      g.fillText(this._hudRuneStr, px + pw + 12, 91);
     }
 
     // 금화 (우측, 일시정지 버튼 자리 비움)
-    const coins = Math.floor((this.coins + (this.dist / PX_PER_M) * RUN.distCoinPerM) * this.mods.coinMul);
+    const coins = Math.floor(this.coins);
+    if (coins !== this._hudCoin) { this._hudCoin = coins; this._hudCoinStr = String(coins); }
     g.drawImage(art.pickupSprite('coin'), W - 196, 20, 22, 22);
-    g.textAlign = 'left'; g.font = '900 22px Cinzel, serif'; g.fillStyle = T.or;
-    g.fillText(String(coins), W - 166, 39);
+    g.textAlign = 'left'; g.font = '900 22px Cinzel, serif'; g.lineWidth = 5;
+    g.strokeText(this._hudCoinStr, W - 166, 39);
+    g.fillStyle = T.or; g.fillText(this._hudCoinStr, W - 166, 39);
 
     // 활성 효과
     let ex = W / 2 - 120;
-    const fx = [[this.shieldT, '방패'], [this.chargeT, '돌격'], [this.giantT, '거인'], [this.magnetT, '자석'], [this.goldT, '금고'], [this.burnT, '화염']];
+    const fx = this.fxT;
+    fx[0] = this.shieldT; fx[1] = this.chargeT; fx[2] = this.giantT; fx[3] = this.magnetT; fx[4] = this.goldT; fx[5] = this.burnT;
     g.font = '700 12px "Noto Sans KR", sans-serif'; g.textAlign = 'center';
-    for (let i = 0; i < fx.length; i++) {
-      if (fx[i][0] <= 0) continue;
+    for (let i = 0; i < 6; i++) {
+      if (fx[i] <= 0) continue;
       g.fillStyle = T.or; g.fillRect(ex, 96, 44, 18);
-      g.fillStyle = T.sable; g.fillText(fx[i][1], ex + 22, 109);
+      g.fillStyle = T.sable; g.fillText(FX_LABEL[i], ex + 22, 109);
       ex += 50;
     }
 

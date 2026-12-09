@@ -3,7 +3,9 @@ import { KNIGHTS } from '../../data/knights.js';
 import { T } from '../../data/palette.js';
 import { portrait } from '../../game/art.js';
 import { esc } from '../dom.js';
-import { go } from '../router.js';
+import { go, currentScreen } from '../router.js';
+
+let keys = null; // 컷신 키보드 리스너 — 화면을 떠나면 스스로 해제
 
 const speaker = (name) => KNIGHTS.find((k) => k.name === name) || NPCS[name] || null;
 
@@ -20,9 +22,20 @@ export default {
       <div class="scene-box">
         ${d ? `<p class="scene-who">${esc(who)}</p>` : ''}
         <p class="scene-text">${esc(text)}</p>
-        <p class="scene-more">${i + 1} / ${lines.length} · 화면을 눌러 계속</p>
+        <p class="scene-more">${i + 1} / ${lines.length} · 화면을 누르거나 Space · Enter 로 계속 · Esc 건너뛰기</p>
       </div>
     </div>`;
+  },
+  mount(app, p) {
+    if (keys) keys.abort();
+    keys = new AbortController();
+    const ctl = keys;
+    document.addEventListener('keydown', (e) => {
+      if (currentScreen().name !== 'scene') return ctl.abort();
+      if (e.repeat) return;
+      if (e.key === 'Escape') { e.preventDefault(); ctl.abort(); this.actions.skip(null, p); }
+      else if (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowRight') { e.preventDefault(); ctl.abort(); this.actions.next(null, p); }
+    }, { signal: ctl.signal });
   },
   actions: {
     next(d, p) {

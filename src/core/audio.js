@@ -4,6 +4,7 @@ let on = true;
 const lastAt = {};
 
 export function setSound(v) { on = v; }
+export const soundOn = () => on;
 
 function ctx() {
   if (!ac) {
@@ -13,9 +14,16 @@ function ctx() {
 }
 
 // 모바일 브라우저는 첫 터치 이후에만 소리를 허용한다.
+// iOS 는 'interrupted'(전화·잠금 후) 상태도 있고, 무음 버퍼를 한 번 재생해야 확실히 풀린다.
+let primed = false;
 export function unlockAudio() {
   const c = on && ctx();
-  if (c && c.state === 'suspended') c.resume();
+  if (!c) return;
+  if (c.state !== 'running') c.resume().catch(() => {});
+  if (!primed) {
+    primed = true;
+    try { const src = c.createBufferSource(); src.buffer = c.createBuffer(1, 1, 22050); src.connect(c.destination); src.start(0); } catch { /* noop */ }
+  }
 }
 
 function tone(name, freq, dur, type, vol, slide = 0, gap = 0) {

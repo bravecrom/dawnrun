@@ -16,4 +16,4 @@
 
 ## 실행 · 검증
 - `python3 -m http.server 8137` → http://localhost:8137 (`?debug` 를 붙이면 `window.__run` 노출)
-- 밸런스 변경 시 헤드리스 봇 시뮬레이션으로 클리어율·금화를 측정해 `docs/02_systems/economy.md` 갱신.
+- 밸런스 변경 시 헤드리스 봇 시뮬레이션(`node tools/sim.mjs story 0`)으로 클리어율·금화를 측정해 `docs/02_systems/economy.md` 갱신.

@@ -2,6 +2,7 @@
 import { TIER_HP, ENH_MAX, ENH_BASE, ENH_TABLE, ENH_PER_LV, AWAKEN } from '../data/balance.js';
 import { KNIGHT } from '../data/knights.js';
 import { PET } from '../data/pets.js';
+import { baseMods, applyPassive } from '../game/skills.js';
 
 const bonus = (lv, key) => (lv >= 5 ? AWAKEN[5][key] || 0 : 0) + (lv >= 10 ? AWAKEN[10][key] || 0 : 0);
 
@@ -43,6 +44,15 @@ export function grant(S, kind, id) {
   if (o[id]) return false;
   o[id] = { lv: 0 };
   return true;
+}
+
+// 편성 최종 체력(보급품 제외) — run.js › setupRunner 와 같은 식
+export function squadHp(S, mainId) {
+  const sq = S.squad, r = runnerOf(S, mainId), m = baseMods();
+  applyPassive(m, r.def.main, r.power);
+  if (sq.support) { const s = runnerOf(S, sq.support); applyPassive(m, s.def.support, s.power); }
+  if (sq.pet) { const p = petOf(S, sq.pet); applyPassive(m, p.def.ability, p.power); }
+  return Math.round(r.hp * m.hpMul + m.startHp);
 }
 
 // 질주 시작용 런타임 객체

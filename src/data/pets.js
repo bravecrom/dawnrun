@@ -7,7 +7,7 @@ export const PETS = [
   { id: 'ember', name: '엠버', title: '꼬마 적룡', tier: 'S', shape: 'dragon', fly: true, colors: ['gules', 'or'], source: 'gacha',
     ability: { type: 'burnPath', cd: 10, dur: 2 }, lore: '바르간이 벤 용의 알에서 태어났다. 주인은 그 사실을 모른다.' },
   { id: 'hollow', name: '할로', title: '빈 갑주의 혼', tier: 'A', shape: 'helm', fly: true, colors: ['steel', 'azure'], source: 'gacha',
-    ability: { type: 'block', cd: 18 }, lore: '주인을 잃은 투구에 깃든 충성. 아직 지킬 사람을 찾는다.' },
+    ability: { type: 'block', cd: 11 }, lore: '주인을 잃은 투구에 깃든 충성. 아직 지킬 사람을 찾는다.' },
   { id: 'ceres', name: '세레스', title: '성스러운 흰사슴', tier: 'A', shape: 'stag', colors: ['argent', 'or'], source: 'gacha',
     ability: { type: 'heal', cd: 10, amt: 8 }, lore: '수도원 숲의 수호 짐승. 뿔 끝에서 새벽빛이 맺힌다.' },
   { id: 'kit', name: '킷', title: '전령 매', tier: 'B', shape: 'bird', fly: true, colors: ['tenne', 'argent'], source: 'market',

@@ -1,8 +1,9 @@
 import { S, commit } from '../../state.js';
-import { GACHA, MARKET_PRICE, MAT_PRICE } from '../../data/balance.js';
+import { GACHA, MARKET_PRICE, MAT_PRICE, SUN } from '../../data/balance.js';
 import { KNIGHTS } from '../../data/knights.js';
 import { PETS } from '../../data/pets.js';
 import { BOOSTERS, BOOSTER, MATERIALS } from '../../data/items.js';
+import { unlockChapterOf } from '../../data/stages.js';
 import { TIER_COLOR } from '../../data/palette.js';
 import { esc, fmt, modal, toast, card } from '../dom.js';
 import { describe } from '../../game/skills.js';
@@ -33,7 +34,9 @@ function banner(kind) {
 }
 
 function marketItem(def, kind) {
+  const ch = kind === 'knight' && def.source === 'story' ? unlockChapterOf(def.id) : null;
   return `<div class="mk-row">
+    ${ch ? `<p class="mk-tag">${ch.id}챕터 정복 시 무료 합류</p>` : ''}
     ${card(def, kind, { owned: true, act: 'peek', data: `data-id="${def.id}" data-kind="${kind}"`, sub: describe(kind === 'pet' ? def.ability : def.main) })}
     <button class="btn btn-or sm" data-act="hire" data-id="${def.id}" data-kind="${kind}">${fmt(MARKET_PRICE[def.tier])}</button>
   </div>`;
@@ -50,8 +53,8 @@ export default {
         <div class="booster shop">
           <div class="bst-toggle static"><span class="bst-name">${esc(b.name)}</span><span class="bst-desc">${esc(b.desc)}</span></div>
           <span class="bst-n">×${S.boosters[b.id] || 0}</span>
-          <button class="btn btn-ghost sm" data-act="buyB" data-id="${b.id}" data-n="1">${fmt(b.price)}</button>
-          <button class="btn btn-or sm" data-act="buyB" data-id="${b.id}" data-n="5">×5 ${fmt(b.price * 5)}</button>
+          <div class="bst-acts"><button class="btn btn-ghost sm" data-act="buyB" data-id="${b.id}" data-n="1">${fmt(b.price)}</button>
+          <button class="btn btn-or sm" data-act="buyB" data-id="${b.id}" data-n="5">×5 ${fmt(b.price * 5)}</button></div>
         </div>`).join('')}</div>`;
     }
     const ks = KNIGHTS.filter((d) => MARKET_PRICE[d.tier] && !S.knights[d.id]);
@@ -59,10 +62,11 @@ export default {
     return `${tabs}<p class="lede">B·C 등급은 시장에서 바로 고용할 수 있습니다. A·S 등급은 소환으로만 만날 수 있습니다.</p>
       <section class="block"><div class="block-h"><h3>강화 재료</h3></div><div class="boosters">
         ${['iron', 'crest'].map((m) => `<div class="booster shop">
-          <div class="bst-toggle static"><span class="bst-name">${MATERIALS[m].name}</span><span class="bst-desc">보유 ${S.mats[m]}</span></div><span></span>
-          <button class="btn btn-ghost sm" data-act="buyM" data-id="${m}" data-n="1">${fmt(MAT_PRICE[m])}</button>
-          <button class="btn btn-or sm" data-act="buyM" data-id="${m}" data-n="5">×5 ${fmt(MAT_PRICE[m] * 5)}</button></div>`).join('')}
-        <p class="hint">태양 파편은 판매하지 않습니다 — 보스 구간과 원정 2,000 M 이후에서 발견됩니다.</p>
+          <div class="bst-toggle static"><span class="bst-name">${MATERIALS[m].name}</span><span class="bst-desc">강화 재료</span></div>
+          <span class="bst-n">×${S.mats[m]}</span>
+          <div class="bst-acts"><button class="btn btn-ghost sm" data-act="buyM" data-id="${m}" data-n="1">${fmt(MAT_PRICE[m])}</button>
+          <button class="btn btn-or sm" data-act="buyM" data-id="${m}" data-n="5">×5 ${fmt(MAT_PRICE[m] * 5)}</button></div></div>`).join('')}
+        <p class="hint">태양 파편은 판매하지 않습니다 — 보스 스테이지 코스, 원정 ${fmt(SUN.endlessFrom)} M 이후, 챕터 ★12·원정 마일스톤 보상으로 얻습니다.</p>
       </div></section>
       <section class="block"><div class="block-h"><h3>기사 고용</h3></div><div class="grid">${ks.map((d) => marketItem(d, 'knight')).join('') || '<p class="hint">모두 고용했습니다.</p>'}</div></section>
       <section class="block"><div class="block-h"><h3>펫 입양</h3></div><div class="grid">${ps.map((d) => marketItem(d, 'pet')).join('') || '<p class="hint">모두 입양했습니다.</p>'}</div></section>`;

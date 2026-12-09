@@ -16,6 +16,7 @@ export function defaultSave() {
     squad: { main1: 'tom', main2: 'oswin', support: null, pet: 'cheese' },
     story: { stars: {}, seen: {} },
     endless: { best: 0, bestDist: 0, top: [] },
+    milestones: { ch: {}, endless: 0 }, // ch: { 챕터id: 받은 별 보상 수 }, endless: 받은 거리 보상 수
     pity: { knight: 0, pet: 0 },
     daily: '',
     stats: { runs: 0, coins: 0, pulls: 0 },
@@ -28,8 +29,11 @@ function migrate(s) {
   if (!s || typeof s !== 'object') return d;
   // 누락된 키를 기본값으로 채운다(2단계 깊이). 새 필드를 추가해도 기존 세이브가 깨지지 않는다.
   for (const k in d) {
+    const isObj = d[k] && typeof d[k] === 'object' && !Array.isArray(d[k]);
     if (s[k] === undefined) s[k] = d[k];
-    else if (d[k] && typeof d[k] === 'object' && !Array.isArray(d[k])) {
+    else if (isObj) {
+      // 손상된 값(null · 원시값 · 배열)은 그 칸만 기본값으로 — 세이브 전체를 잃지 않는다
+      if (!s[k] || typeof s[k] !== 'object' || Array.isArray(s[k])) { s[k] = d[k]; continue; }
       for (const k2 in d[k]) if (s[k][k2] === undefined) s[k][k2] = d[k][k2];
     }
   }

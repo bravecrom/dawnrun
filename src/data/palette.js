@@ -6,7 +6,7 @@ export const T = {
   or: '#E2A93B', // 금
   gules: '#C2352B', // 적
   azure: '#2B54A3', // 청
-  vert: '#2F7D52', // 녹
+  vert: '#2B7550', // 녹 (은 글자와 대비 4.6:1 — WCAG AA)
   purpure: '#6E3E83', // 자
   steel: '#8A8F99', // 강철(보조)
   tenne: '#B8642B', // 황갈(보조)

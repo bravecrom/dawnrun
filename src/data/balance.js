@@ -14,9 +14,18 @@ export const PHYS = {
   halfW: 15,
   gateGap: 62, // 성문 아래 틈 (서 있으면 걸리고 슬라이드면 통과)
   jumpBuffer: 0.12,
-};
+  coyote: 0.08, // 발판·지면을 벗어난 직후에도 이 시간 동안은 지상 점프
+}
+// 패턴 사이 간격(px): gap0 + 난수·gapRand·(1 − level·gapLvl), 단 max(gapFloor, 속도·gapSec) 이상
+export const GEN = { gap0: 150, gapRand: 170, gapLvl: 0.45, gapFloor: 220, gapSec: 0.42 };;
 
 export const TIER_HP = { S: 180, A: 150, B: 130, C: 110 };
+
+// 손맛 — 피격·파괴 순간 세계를 잠깐 멈춘다(초). prefers-reduced-motion 이면 흔들림·번쩍임과 함께 꺼진다.
+export const FEEL = { hitStop: 0.045, smashStop: 0.025, lowHp: 0.25 };
+// 보스 스테이지 기믹: 코스 from 지점부터 every 초마다 잿빛 창(예고 warn 초 → 우측에서 vx 로 날아옴)
+// 낮은 창 = 점프, 높은 창 = 슬라이드로 피한다.
+export const BOSS = { from: 0.35, every: 5.5, warn: 1.0, vx: 340, lowY: 44, highY: 78, w: 70, h: 22 };
 
 export const RUN = {
   dmg: 20, // 장애물 기본 피해
@@ -40,7 +49,7 @@ export const ITEM_DUR = { magnet: 6, giant: 4.5, charge: 3 };
 export const ENDLESS = {
   speed0: 430, speedMax: 760, speedPerKm: 70,
   drain0: 2.6, drainPerKm: 0.55, drainMax: 7,
-  potionEvery: 320, itemEvery: 480,
+  potionSec: 8, itemEvery: 480, // 물약은 거리 대신 '초' 간격 → 고속에서도 회복량이 늘지 않는다
   levelPerKm: 0.18, biomeEvery: 1500, dmgPerLevel: 0.4,
 };
 
@@ -63,7 +72,19 @@ export const GACHA = {
   pity: 50, // 50회째 S 확정
   cost: { knight: [1200, 10800], pet: [800, 7200] }, // [1회, 10회]
 };
-export const DUP_REWARD = { C: { iron: 2 }, B: { iron: 4, crest: 1 }, A: { crest: 3 }, S: { crest: 3, sun: 2 } };
+// 중복 환원 — 펫 소환이 더 싸므로 환원도 낮춘다(1회 기대 가치 < 소환가, 시장 재료 구매보다 유리하지 않게)
+export const DUP_REWARD = {
+  knight: { C: { iron: 2 }, B: { iron: 4, crest: 1 }, A: { crest: 3 }, S: { crest: 3, sun: 2 } },
+  pet: { C: { iron: 1 }, B: { iron: 2 }, A: { crest: 2 }, S: { crest: 2, sun: 1 } },
+};
+// 원정 거리 마일스톤(최초 1회)
+export const ENDLESS_MILESTONES = [
+  { m: 1000, coins: 500, mats: {} },
+  { m: 2000, coins: 0, mats: { crest: 2 } },
+  { m: 3500, coins: 0, mats: { sun: 1 } },
+];
+// 태양 파편 — 보스 스테이지엔 코스 bossAt 지점에 1개 확정, 원정은 endlessFrom(m) 이후 패턴 사이 확률
+export const SUN = { bossAt: 0.6, endlessFrom: 2000, endlessRate: 0.015 };
 
 // ── 상점 ─────────────────────────────────────
 export const MARKET_PRICE = { C: 1500, B: 4000 }; // A 이상은 소환 전용

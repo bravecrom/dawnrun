@@ -9,8 +9,10 @@ const TILE = 1024; // 배경 타일 폭
 let S = 1;
 const cache = new Map();
 
+// 스프라이트 래스터 배율은 0.05 단위로 양자화 → 모바일 주소창이 들락날락하는 미세 리사이즈에 캐시를 버리지 않는다
 export function setScale(s) {
-  if (Math.abs(s - S) > 1e-4) { S = s; cache.clear(); }
+  const q = Math.max(0.25, Math.round(s * 20) / 20);
+  if (q !== S) { S = q; cache.clear(); }
 }
 
 function canvas(w, h, sc) {
@@ -76,19 +78,29 @@ export function drawCharge(g, type, color, cx, cy, r) {
 
 // ── 기사 ─────────────────────────────────────
 const STEEL = '#C3C7CF', DARK = '#1E1C22', SHADE = 'rgba(0,0,0,.22)';
+const METALS = new Set([T.or, T.argent]);
+// 틴크처 규칙을 어기는 배색(금속 위 금속, 색 위 색)은 문장학의 해법대로 '테두리(fimbriation)'를 둘러 대비를 만든다
+function chargeFimb(g, type, field, color, cx, cy, r) {
+  const fm = METALS.has(field), cm = METALS.has(color);
+  if (fm === cm) {
+    const edge = fm ? T.sable : T.argent;
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU; drawCharge(g, type, edge, cx + Math.cos(a) * 1.6, cy + Math.sin(a) * 1.6, r); }
+  }
+  drawCharge(g, type, color, cx, cy, r);
+}
 
 export function paintKnight(g, d, pose, lv = 0) {
   const P = T[d.colors[0]], A = T[d.colors[1]];
   g.save();
   g.translate(48, 108);
-  if (lv >= 10) { g.fillStyle = 'rgba(226,169,59,.28)'; ell(g, 0, -48, 40, 58); }
+  if (lv >= 10) { g.fillStyle = 'rgba(226,169,59,.28)'; ell(g, 0, -52, 40, 54); } // 캔버스(112) 안에 들어오게
   if (pose === 'slide') {
     g.fillStyle = P; tri(g, -40, -26, -6, -36, -6, -18);
     g.fillStyle = DARK; g.fillRect(-32, -12, 30, 10);
     g.fillStyle = STEEL; rr(g, -16, -40, 38, 8, 3);
     g.fillStyle = P; g.fillRect(-14, -34, 34, 24);
     g.fillStyle = SHADE; g.fillRect(-14, -34, 34, 6);
-    drawCharge(g, d.charge, A, 3, -22, 7);
+    chargeFimb(g, d.charge, P, A, 3, -22, 7);
     g.fillStyle = STEEL; rr(g, 18, -44, 24, 24, [10, 10, 3, 3]);
     g.fillStyle = DARK; g.fillRect(28, -36, 14, 4);
     g.fillStyle = A; g.beginPath(); g.moveTo(20, -42); g.quadraticCurveTo(4, -58, -4, -46); g.quadraticCurveTo(8, -50, 20, -38); g.fill();
@@ -113,7 +125,7 @@ export function paintKnight(g, d, pose, lv = 0) {
   g.fillStyle = STEEL; rr(g, -17, -68, 34, 10, 4);
   g.fillStyle = P; g.fillRect(-15, -62, 30, 34);
   g.fillStyle = SHADE; g.fillRect(-15, -62, 6, 34);
-  drawCharge(g, d.charge, A, 0, -46, 9);
+  chargeFimb(g, d.charge, P, A, 0, -46, 9);
   g.fillStyle = DARK; g.fillRect(-15, -31, 30, 4);
   // 투구
   g.fillStyle = STEEL; rr(g, -13, -94, 26, 28, [11, 11, 3, 3]);
@@ -136,12 +148,13 @@ export function knightSprite(d, pose, lv) {
 }
 
 // ── 펫 ───────────────────────────────────────
-export function paintPet(g, d, fr) {
+export function paintPet(g, d, fr, lv = 0) {
   const P = T[d.colors[0]], A = T[d.colors[1]];
   const fl = Math.sin((fr / 4) * TAU);
   g.save();
   g.translate(32, 60);
   g.lineCap = 'round';
+  if (lv >= 10) { g.fillStyle = 'rgba(226,169,59,.3)'; ell(g, 0, -26, 30, 26); } // 각성 II 금빛 오라
   switch (d.shape) {
     case 'bird':
       g.fillStyle = P; tri(g, -14, -24, -30, -16, -14, -16); ell(g, 0, -24, 16, 11); circ(g, 14, -32, 8);
@@ -150,7 +163,7 @@ export function paintPet(g, d, fr) {
       g.fillStyle = A; tri(g, -6, -28, -20, -30 - 20 * fl, 10, -26);
       break;
     case 'dragon':
-      g.fillStyle = P; tri(g, -12, -22, -34, -14, -12, -16); ell(g, 0, -24, 15, 10); ell(g, 15, -32, 9, 7);
+      g.fillStyle = P; tri(g, -12, -22, -30, -14, -12, -16); ell(g, 0, -24, 15, 10); ell(g, 15, -32, 9, 7);
       g.fillStyle = A; tri(g, 12, -38, 10, -48, 17, -39); tri(g, 18, -38, 20, -48, 22, -37);
       tri(g, -6, -28, -24, -34 - 22 * fl, 8, -28); tri(g, -24, -34 - 22 * fl, -2, -34 - 14 * fl, 8, -28);
       g.fillStyle = DARK; circ(g, 18, -33, 1.8);
@@ -195,8 +208,9 @@ export function paintPet(g, d, fr) {
   }
   g.restore();
 }
-export function petSprite(d, fr) {
-  return sprite(`p:${d.id}:${fr}`, 64, 64, (g) => paintPet(g, d, fr));
+export function petSprite(d, fr, lv = 0) {
+  const aw = lv >= 10 ? 1 : 0;
+  return sprite(`p:${d.id}:${fr}:${aw}`, 64, 64, (g) => paintPet(g, d, fr, lv));
 }
 
 // ── 장애물 · 픽업 ─────────────────────────────
@@ -235,7 +249,37 @@ export function drawGate(g, x, y0, w, y1, b) {
   g.fillStyle = T.gules; g.fillRect(x, y1 - 30, w, 4);
 }
 
-export function drawFinish(g, x, b) {
+// 성문·결승 깃발은 정적이므로 스프라이트로 캐시 (매 프레임 수십 번의 fillRect 대신 drawImage 1번)
+export function gateSprite(w, h, biomeId) {
+  return sprite(`gate:${w}:${h}:${biomeId}`, w, h + 12, (g) => drawGate(g, 0, 0, w, h, BIOMES[biomeId]));
+}
+export function finishSprite() {
+  return sprite('finish', 172, 230, (g) => { g.translate(0, -(GY - 230)); drawFinish(g, 6); });
+}
+// 보스 기믹: 잿빛 왕의 창(왼쪽을 향해 날아옴)
+export function boltSprite() {
+  return sprite('bolt', 70, 22, (g) => {
+    g.fillStyle = 'rgba(40,24,60,.55)'; tri(g, 40, 3, 70, 11, 40, 19);
+    g.fillStyle = DARK; g.fillRect(14, 8, 46, 6);
+    g.fillStyle = T.gules; tri(g, 0, 11, 18, 2, 18, 20);
+    g.fillStyle = STEEL; tri(g, 3, 11, 15, 6, 15, 16);
+  });
+}
+export function warnSprite() {
+  return sprite('warn', 44, 44, (g) => {
+    g.fillStyle = T.gules; shieldPath(g, 2, 2, 40, 40); g.fill();
+    g.fillStyle = T.argent; g.fillRect(19, 9, 6, 17); g.fillRect(19, 29, 6, 6);
+  });
+}
+export function vignetteSprite() {
+  return sprite('vig', 320, 180, (g) => {
+    const gr = g.createRadialGradient(160, 90, 40, 160, 90, 190);
+    gr.addColorStop(0, 'rgba(194,53,43,0)'); gr.addColorStop(0.6, 'rgba(194,53,43,.15)'); gr.addColorStop(1, 'rgba(120,20,20,.85)');
+    g.fillStyle = gr; g.fillRect(0, 0, 320, 180);
+  });
+}
+
+export function drawFinish(g, x) {
   g.fillStyle = DARK; g.fillRect(x - 6, GY - 230, 12, 230); g.fillRect(x + 154, GY - 230, 12, 230);
   g.fillStyle = T.or; g.fillRect(x, GY - 222, 160, 70);
   tri(g, x, GY - 152, x + 80, GY - 128, x + 160, GY - 152);
@@ -307,8 +351,8 @@ export function drawSky(g, id, W) {
   const b = BIOMES[id];
   let gr = skyGrad.get(id);
   if (!gr) { gr = g.createLinearGradient(0, 0, 0, GY); gr.addColorStop(0, b.sky[0]); gr.addColorStop(1, b.sky[1]); skyGrad.set(id, gr); }
-  g.fillStyle = gr; g.fillRect(0, 0, W, GY + 2);
-  if (b.stars) g.drawImage(starSprite(), 0, 0, 1024, 260);
+  g.fillStyle = gr; g.fillRect(-20, -20, W + 40, GY + 22); // 흔들림 여유
+  if (b.stars) { const st = starSprite(); for (let x = 0; x < W; x += 1024) g.drawImage(st, x, 0, 1024, 260); } // 와이드 화면 타일링
   g.fillStyle = b.sun; g.globalAlpha = 0.9; circ(g, W * 0.72, 150, 46); g.globalAlpha = 1;
 }
 
@@ -421,7 +465,7 @@ export function portrait(d, kind = 'knight', lv = 0) {
   let u = portraits.get(key);
   if (u) return u;
   const o = kind === 'pet' ? canvas(64, 64, 3) : canvas(KNIGHT_W, KNIGHT_H, 3);
-  if (kind === 'pet') paintPet(o.g, d, 1); else paintKnight(o.g, d, 'r1', lv);
+  if (kind === 'pet') paintPet(o.g, d, 1, lv); else paintKnight(o.g, d, 'r1', lv);
   u = o.c.toDataURL();
   portraits.set(key, u);
   return u;
