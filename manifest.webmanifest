@@ -1,0 +1,10 @@
+{
+  "name": "DAWNRUN · 새벽 기사단",
+  "short_name": "DAWNRUN",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#16151A",
+  "theme_color": "#16151A",
+  "icons": [{ "src": "assets/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
